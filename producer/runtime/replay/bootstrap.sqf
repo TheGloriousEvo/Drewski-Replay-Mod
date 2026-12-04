@@ -11,6 +11,54 @@ waitUntil {sleep 0.05; !isNull player && {!isNull findDisplay 46}};
 call compile preprocessFileLineNumbers "replay\read117.sqf";
 BRP_manifest = parseSimpleArray loadFile "replay\manifest.sqf";
 if (!(count BRP_manifest in [10,11]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {hint "Drewski Replay Mod: missing/unsupported replay data or wrong terrain.";};
+// Optional static scenery; older recordings contain an empty or absent snapshot.
+if (fileExists "replay\mission-objects.sqf") then {
+    private _rows = parseSimpleArray (["mission-objects.sqf"] call BR116_fnc_readPage);
+    private _made = 0;
+    private _hidden = 0;
+    private _hiddenMissing = 0;
+    private _visibleTotal = 0;
+    {
+        _x params ["_class","_model","_simple","_pos","_dir","_up","_scale"];
+        if (_class == "#hiddenTerrain") then {
+            private _match = objNull;
+            private _best = 0.25;
+            {
+                private _candidate = _x;
+                if (toLower ((getModelInfo _candidate) param [1,""]) == toLower _model) then {
+                    private _distance = (getPosWorld _candidate) vectorDistance _pos;
+                    if (_distance <= _best) then {_best = _distance; _match = _candidate;};
+                };
+            } forEach (nearestTerrainObjects [_pos,[],5,false,true]);
+            if (!isNull _match) then {
+                _match hideObject true;
+                _hidden = _hidden + 1;
+            } else {
+                _hiddenMissing = _hiddenMissing + 1;
+                diag_log format ["DREWSKI_HIDDEN_TERRAIN|missing=%1|%2",_model,_pos];
+            };
+        } else {
+        _visibleTotal = _visibleTotal + 1;
+        private _o = objNull;
+        if (!_simple && {isClass (configFile >> "CfgVehicles" >> _class)}) then {
+            _o = createVehicleLocal [_class,[0,0,0],[],0,"CAN_COLLIDE"];
+        };
+        if (isNull _o && {_model != ""}) then {
+            _o = createSimpleObject [_model,_pos,true];
+        };
+        if (!isNull _o) then {
+            _o enableSimulation false;
+            _o allowDamage false;
+            _o setObjectScale _scale;
+            _o setVectorDirAndUp [_dir,_up];
+            _o setPosWorld _pos;
+            _made = _made + 1;
+        } else {diag_log format ["DREWSKI_MISSION_OBJECTS|missing=%1|%2",_class,_model];};
+        };
+    } forEach _rows;
+    diag_log format ["DREWSKI_MISSION_OBJECTS|restored=%1/%2",_made,_visibleTotal];
+    diag_log format ["DREWSKI_HIDDEN_TERRAIN|restored=%1|missing=%2",_hidden,_hiddenMissing];
+};
 BRP_positionReference=BRP_manifest param [10,"ASL"];
 if (!(BRP_positionReference in ["ASL","ATL"])) exitWith {hint "Drewski Replay Mod: unsupported position reference.";};
 // Real recordings are ASL. Explicit ATL fixtures resolve terrain at each sampled XY.
