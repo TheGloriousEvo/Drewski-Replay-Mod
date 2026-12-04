@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style TargetType="Button">
+    <Setter Property="Foreground" Value="#E5EAEB"/><Setter Property="Background" Value="#2B3438"/>
+    <Setter Property="BorderBrush" Value="#445054"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="14,8"/><Setter Property="MinHeight" Value="34"/>
+    <Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Surface" CornerRadius="3" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#77B8AD"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#AFF5E5"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".78"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".48"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBox">
+    <Setter Property="Background" Value="#14191B"/><Setter Property="Foreground" Value="#EDF1F0"/>
+    <Setter Property="CaretBrush" Value="#C2DDD7"/><Setter Property="SelectionBrush" Value="#45786D"/>
+    <Setter Property="BorderBrush" Value="#465053"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="10,6"/><Setter Property="MinHeight" Value="34"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="13"/>
+  </Style>
+</ResourceDictionary>

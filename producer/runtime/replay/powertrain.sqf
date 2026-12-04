@@ -1,0 +1,139 @@
+// Native vehicle presentation; recorded transforms remain the trajectory authority.
+// No wheel-name-to-rotation guesses, custom sounds, or model-specific prop scripts.
+BRP_fnc_replayBrakes={
+    params ["_o","_rolling"];
+    private _supported=_o getVariable ["BRP_brakeSupported",-1];
+    if (_supported isEqualType 0) then {
+        _supported=toLower getText (configFile >> "CfgVehicles" >> typeOf _o >> "simulation") in ["carx","tankx"];
+        _o setVariable ["BRP_brakeSupported",_supported];
+    };
+    if (!_supported) exitWith {};
+    if (_rolling) then {
+        if (isNil {_o getVariable "BRP_brakeSaved"}) then {_o setVariable ["BRP_brakeSaved",brakesDisabled _o];};
+        // Driver braking can re-enable autobrake. Check each rendered frame,
+        // independently of the slower driver-order loop; only write when needed.
+        if (!(brakesDisabled _o)) then {_o disableBrakes true;};
+    } else {
+        private _saved=_o getVariable ["BRP_brakeSaved",-1];
+        if (_saved isEqualType true) then {
+            _o disableBrakes _saved;
+            _o setVariable ["BRP_brakeSaved",nil];
+        };
+    };
+};
+BRP_fnc_releasePowerDriver={
+    params ["_driver"];
+    if (isNull _driver) exitWith {};
+    private _saved=_driver getVariable ["BRP_powerAI",[]];
+    if (count _saved==2) then {
+        doStop _driver;
+        {if (_saved select _forEachIndex) then {_driver enableAI _x;} else {_driver disableAI _x;};} forEach ["MOVE","PATH"];
+        _driver setVariable ["BRP_powerAI",nil];
+    };
+};
+BRP_fnc_removePowerHelper={
+    params ["_o"];
+    private _helper=_o getVariable ["BRP_powerHelper",objNull];
+    if (!isNull _helper) then {moveOut _helper; deleteVehicle _helper;};
+    _o setVariable ["BRP_powerHelper",objNull];
+};
+BRP_fnc_stopPowertrain={
+    params ["_o"];
+    [_o,false] call BRP_fnc_replayBrakes;
+    private _driver=_o getVariable ["BRP_powerDriver",objNull];
+    if (!isNull _driver && {objectParent _driver==_o || {isNull objectParent _driver}}) then {[_driver] call BRP_fnc_releasePowerDriver;};
+    [_o] call BRP_fnc_removePowerHelper;
+    _o forceSpeed -1;
+    _o engineOn false;
+};
+BRP_fnc_freezePowertrains={
+    {
+        if (simulationEnabled _x && {_x getVariable ["BRP_nativePower",false]}) then {[_x,false] call BRP_fnc_replayBrakes; _x enableSimulation false; _x setVelocity [0,0,0];};
+    } forEach BR102_vehicles;
+};
+// Hold last authoritative transform while the scheduled loader swaps its tables.
+// Native sound/rotor clocks remain running; never disable simulation for streaming.
+BRP_fnc_holdPowertrains={
+    {
+        private _pose=_x getVariable ["BRP_powerTransform",[]];
+        if (count _pose==4 && {_x getVariable ["BRP_nativePower",false]}) then {
+            _pose params ["_p","_v","_d","_u"];
+            _x setVelocityTransformation [_p,_p,_v,_v,_d,_d,_u,_u,1,[0,0,0]];
+            _x setPosWorld _p;
+            _x setVelocity _v;
+        };
+    } forEach BR102_vehicles;
+};
+BRP_fnc_powertrain={
+    params ["_o","_velocity"];
+    private _native=(_o isKindOf "Air" || {_o isKindOf "LandVehicle"} || {_o isKindOf "Ship"}) && {!(_o getVariable ["BRP_dead",false])};
+    _o setVariable ["BRP_nativePower",_native];
+    if (!_native) exitWith {
+        [_o,false] call BRP_fnc_replayBrakes;
+        if (!isNull (_o getVariable ["BRP_powerDriver",objNull])) then {[_o] call BRP_fnc_stopPowertrain; _o setVariable ["BRP_powerDriver",objNull];};
+        _o enableSimulation false;
+    };
+    private _engine=_o getVariable ["BRP_recordedEngine",false];
+    private _speed=vectorMagnitude _velocity;
+    if (!_engine) then {
+        if (isEngineOn _o) then {_o engineOn false;};
+        private _old=_o getVariable ["BRP_powerDriver",objNull];
+        if (!isNull _old && {objectParent _old==_o} && {_old checkAIFeature "MOVE"}) then {doStop _old; _old disableAI "MOVE"; _old disableAI "PATH";};
+        [_o] call BRP_fnc_removePowerHelper;
+    };
+    private _run=(call BRP_fnc_transportLive) && {_engine || {_speed>0.02} || {diag_tickTime<(_o getVariable ["BRP_turretActiveUntil",-1]) || {diag_tickTime<(_o getVariable ["BR109_doorUntil",-1])}}};
+    [_o,_run && {_speed>0.02}] call BRP_fnc_replayBrakes;
+    if ((simulationEnabled _o)!=_run) then {_o enableSimulation _run;};
+    if (!_run) exitWith {};
+    // Bounded controller updates, separate from frame-rate transform interpolation.
+    private _stamp=[_engine,driver _o];
+    if (diag_tickTime<(_o getVariable ["BRP_powerNext",-1]) && {_stamp isEqualTo (_o getVariable ["BRP_powerStamp",[]])}) exitWith {};
+    _o setVariable ["BRP_powerNext",diag_tickTime+0.5];
+    private _driver=driver _o;
+    private _previous=_o getVariable ["BRP_powerDriver",objNull];
+    if (_previous!=_driver && {!isNull _previous} && {objectParent _previous==_o || {isNull objectParent _previous}}) then {[_previous] call BRP_fnc_releasePowerDriver;};
+    // An engine-on empty aircraft still needs an AI controller. Never replace a
+    // recorded driver: seat() removes this invisible local agent before boarding.
+    if (_engine && {isNull _driver} && {getNumber (configFile >> "CfgVehicles" >> typeOf _o >> "hasDriver")>0}) then {
+        private _class=getText (configFile >> "CfgVehicles" >> typeOf _o >> "crew");
+        if (!isClass (configFile >> "CfgVehicles" >> _class)) then {_class="B_Pilot_F";};
+        _driver=createAgent [_class,getPosATL _o,[],0,"CAN_COLLIDE"];
+        _driver hideObject true; _driver allowDamage false; _driver disableAI "ALL"; _driver enableAI "ANIM";
+        removeAllWeapons _driver; _driver setCaptive true;
+        _driver moveInDriver _o;
+        if (driver _o!=_driver) then {deleteVehicle _driver; _driver=objNull;} else {_o setVariable ["BRP_powerHelper",_driver];};
+    };
+    _o setVariable ["BRP_powerDriver",_driver];
+    _o setVariable ["BRP_powerStamp",[_engine,_driver]];
+    if (!isNull _driver) then {
+        if (isNil {_driver getVariable "BRP_powerAI"}) then {_driver setVariable ["BRP_powerAI",[_driver checkAIFeature "MOVE",_driver checkAIFeature "PATH"]];};
+        if (_engine) then {
+            _driver enableAI "MOVE"; _driver enableAI "PATH";
+            if (diag_tickTime>=(_o getVariable ["BRP_powerOrderNext",-1]) || {_previous!=_driver}) then {
+                private _heading=if (_speed>1) then {vectorNormalized _velocity} else {vectorDir _o};
+                private _ahead=if (_o isKindOf "Air") then {(_speed*12) max 500} else {(_speed*5) max 30};
+                if (_o isKindOf "Car") then {
+                    // CarX needs a driving path, not merely an aircraft-style
+                    // destination. Stop the normal AI once before taking path control.
+                    if (_previous!=_driver || {!(_o getVariable ["BRP_carPathReady",false])}) then {doStop _driver; _o setVariable ["BRP_carPathReady",true];};
+                    if (_speed>0.5) then {
+                        private _points=[];
+                        {private _point=ASLToAGL ((getPosASL _o) vectorAdd (_heading vectorMultiply (_ahead*_x))); _point pushBack (_speed*BRP_rate); _points pushBack _point;} forEach [1,2];
+                        _o setDriveOnPath _points;
+                    } else {doStop _driver; _o setVariable ["BRP_carPathReady",false];};
+                } else {_driver doMove (ASLToAGL ((getPosASL _o) vectorAdd (_heading vectorMultiply _ahead)));};
+                _o setVariable ["BRP_powerOrderNext",diag_tickTime+2];
+            };
+        } else {doStop _driver; _driver disableAI "MOVE"; _driver disableAI "PATH";};
+    };
+    if (_engine && {fuel _o<0.01}) then {_o setFuel 1;};
+    // AI throttle is requested via desired speed. This is an approximation for old
+    // captures, not a claim of recovered throttle/RPM. Small idle demand keeps RHS
+    // C-130 engines awake on the ground without asking for takeoff power.
+    private _demand=if (_speed<0.5) then {0.001} else {_speed*BRP_rate+2};
+    _o forceSpeed (if (_engine) then {_demand} else {-1});
+    _o engineOn _engine;
+    [_o,_run && {_speed>0.02}] call BRP_fnc_replayBrakes;
+    // On-demand inspection only, not a per-frame log or automatic success claim.
+    _o setVariable ["BRP_powerStatus",[_engine,isEngineOn _o,simulationEnabled _o,!isNull _driver,_speed,_o getSoundController "rpm",_o getSoundController "thrust"]];
+};

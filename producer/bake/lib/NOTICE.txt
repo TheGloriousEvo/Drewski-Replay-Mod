@@ -1,0 +1,6 @@
+The OFP2_ManSkeleton parent mapping in skeleton.json uses the ofp2_manskeleton
+mapping from Arma 3 Object Builder by MrClock8163. The joint-axis conventions
+used by the Bellum pose reader follow that project's RTM reader.
+
+Upstream project: https://github.com/MrClock8163/Arma3ObjectBuilder
+The accompanying Arma3ObjectBuilder-LICENSE.txt contains the GPL v3 license.

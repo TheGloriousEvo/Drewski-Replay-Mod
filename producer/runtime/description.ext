@@ -1,0 +1,35 @@
+author = "Drewski Replay Mod";
+onLoadName = "REPLAY_TITLE";
+onLoadMission = "Local recorded actor playback";
+respawn = 0;
+disabledAI = 1;
+briefing = 0;
+debriefing = 0;
+enableDebugConsole = 0;
+corpseManagerMode = 0;
+wreckManagerMode = 0;
+class RscTitles {
+    class BRP_Overlay {
+        idd = 72000; duration = 1e10; fadeIn = 0; fadeOut = 0; movingEnable = 0;
+        onLoad = "uiNamespace setVariable ['BRP_overlay',_this select 0]";
+        class controls {};
+    };
+};
+class BRP_Controls {
+    idd = 72001; movingEnable = 0; enableSimulation = 1;
+    onLoad = "uiNamespace setVariable ['BRP_controls',_this select 0]";
+    onUnload = "BRP_cursor = false; BRP_keys = createHashMap; call BRP_fnc_visibility";
+    class controls {};
+};
+
+
+class Header { gameType = "COOP"; minPlayers = 1; maxPlayers = 1; };
+class CfgRemoteExec {
+    class Functions {
+        class BR102_fnc_viewerSettings { allowedTargets = 2; jip = 0; };
+        class BR102_fnc_requestSeek { allowedTargets = 2; jip = 0; };
+        class BR102_fnc_receiveSeek { allowedTargets = 1; jip = 0; };
+    };
+};
+
+class CfgFunctions { class BR102 { class Startup { file = "replay"; class startServer { postInit = 1; }; }; }; };

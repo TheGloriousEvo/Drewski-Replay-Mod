@@ -1,0 +1,27 @@
+/runtime/
+/Drewski Replay Tools.exe
+/app-*.exe*
+/producer/rpt/BellumArchive.exe
+# Review the signed mod and derivatives before distributing a public binary release.
+/viewer/@DrewskiReplayMod/
+*.rpt
+*.rpt.gz
+*.brl
+*.aar
+*.aar.gz
+*.pbo
+*.bisign
+*.bikey
+*.biprivatekey
+*.Arma3Profile
+*.mdmp
+*.bidmp
+*.tmp
+*.partial
+*.pid
+*.zip
+node_modules/
+.vs/
+bin/
+obj/
+.drewski-replay-backups/

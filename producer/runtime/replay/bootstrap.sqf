@@ -1,0 +1,167 @@
+BRD_on=false; BRS_on=false; BRS_actor=-1; BRS_partner=-1;
+BRP_fnc_freeCamera={
+    if (DRC_mode!="free") then {
+        private _v=vectorDir BRP_camera; BRP_yaw=(_v select 0) atan2 (_v select 1); BRP_pitch=asin ((_v select 2) max -1 min 1);
+        DRC_mode="free"; DRC_subject=-1; DRC_host=objNull; DRC_label="";
+    };
+    BRP_velocity=[0,0,0]; BRP_anchor=[]; BRP_follow=-1;
+    BRP_yawTarget=BRP_yaw; BRP_pitchTarget=BRP_pitch; BRP_fovTarget=BRP_fov;
+};
+waitUntil {sleep 0.05; !isNull player && {!isNull findDisplay 46}};
+call compile preprocessFileLineNumbers "replay\read117.sqf";
+BRP_manifest = parseSimpleArray loadFile "replay\manifest.sqf";
+if (!(count BRP_manifest in [10,11]) || {(BRP_manifest select 0) != 1} || {toLower (BRP_manifest select 1) != toLower worldName}) exitWith {hint "Drewski Replay Mod: missing/unsupported replay data or wrong terrain.";};
+BRP_positionReference=BRP_manifest param [10,"ASL"];
+if (!(BRP_positionReference in ["ASL","ATL"])) exitWith {hint "Drewski Replay Mod: unsupported position reference.";};
+// Real recordings are ASL. Explicit ATL fixtures resolve terrain at each sampled XY.
+BRP_fnc_worldPosition={params ["_p"]; if (BRP_positionReference=="ATL") then {ATLToASL _p} else {+_p}};
+BRP_duration = BRP_manifest select 3;
+BRP_interval = BRP_manifest select 4;
+BRP_origin = [BRP_manifest select 7] call BRP_fnc_worldPosition;
+diag_log format ["Drewski Replay Mod coordinate reference: %1; origin ASL: %2; terrain ASL: %3",BRP_positionReference,BRP_origin,getTerrainHeightASL BRP_origin];
+BRP_time = 0; BRP_rates=[0.1,0.25,0.5,1,2,4]; BRP_rate = 1; BRP_timeRemainder=0; BRP_playing = false; BRP_loading = true; BRP_running = true;
+BRP_hud = true; BRP_cursor = false; BRP_selected = -1; BRP_follow = -1;
+BRP_context = createHashMap; BRP_actors = createHashMap; BRP_tracks = createHashMap; BRP_payloads = createHashMap;
+BR89_patrol=[]; BR89_helis=[];
+BR89_floods=[]; BR89_startedRigs=createHashMap;
+BR89_fnc_startLampRig={
+    params ["_name"];
+    if (BR89_startedRigs getOrDefault [_name,false]) exitWith {};
+    BR89_startedRigs set [_name,true];
+    [] execVM (format ["replay\lamp-%1.sqf",_name]);
+};
+BRP_missing = []; BRP_events = []; BRP_eventIndex = 0; BRP_chunk = -1; BRP_seekRequest = 0;
+BRP_seekAdvance = false; BRP_streaming=false;
+// Normal chunk streaming is not a user seek: preserve engines and audio.
+BRP_fnc_transportLive={BRP_playing && {(!BRP_loading || {BRP_streaming})} && {BRP_seekRequest<0 || {BRP_seekAdvance}}};
+BRP_prepared = []; BRP_prefetchFailed = -1;
+BRP_seekTarget=-1; BRP_seekDeadline=0; BRP_seekGeneration=0;
+BRP_fnc_cursorTime={if (BRP_seekTarget>=0) then {BRP_seekTarget} else {BRP_time}};
+BRP_fnc_seek = {
+    params ["_t",["_advance",false]];
+    BRP_seekRequest=_t max 0 min BRP_duration; BRP_seekAdvance=_advance;
+    if (_advance) then {BRP_seekDeadline=0;} else {
+        BRP_seekTarget=BRP_seekRequest; BRP_seekDeadline=diag_tickTime+0.25;
+        BRP_seekGeneration=BRP_seekGeneration+1;
+    };
+};
+BRP_window = [0,BRP_duration max 1]; BRP_keys = createHashMap; BRP_status = "Loading replay";
+BRP_groups = [createGroup [west,false],createGroup [east,false],createGroup [independent,false],createGroup [civilian,false]];
+player allowDamage false; player hideObject true; player enableSimulation false;
+removeAllWeapons player; enableSentences false; showHUD false; showChat false; showCinemaBorder false;
+if (isServer) then {setTimeMultiplier 0.1;};
+call compile preprocessFileLineNumbers "replay\audio.sqf";
+call compile preprocessFileLineNumbers "replay\magazine.sqf";
+call compile preprocessFileLineNumbers "replay\firing.sqf";
+call compile preprocessFileLineNumbers "replay\profiling.sqf";
+call compile preprocessFileLineNumbers "replay\vehicle-motion.sqf";
+call compile preprocessFileLineNumbers "replay\motion.sqf";
+call compile preprocessFileLineNumbers "replay\lighting.sqf";
+call compile preprocessFileLineNumbers "replay\portrait.sqf";
+call compile preprocessFileLineNumbers "replay\team-lights.sqf";
+call compile preprocessFileLineNumbers "replay\manual-camera.sqf";
+call compile preprocessFileLineNumbers "replay\portrait-ui.sqf";
+call compile preprocessFileLineNumbers "replay\aim.sqf";
+call compile preprocessFileLineNumbers "replay\view-range.sqf";
+call compile preprocessFileLineNumbers "replay\actors.sqf";
+call compile preprocessFileLineNumbers "replay\transitions.sqf";
+call compile preprocessFileLineNumbers "replay\animation.sqf";
+call compile preprocessFileLineNumbers "replay\powertrain.sqf";
+call compile preprocessFileLineNumbers "replay\vehicle.sqf";
+call compile preprocessFileLineNumbers "replay\config-effects.sqf";
+call compile preprocessFileLineNumbers "replay\native-explosions.sqf";
+call compile preprocessFileLineNumbers "replay\destruction.sqf";
+call compile preprocessFileLineNumbers "replay\effects.sqf";
+call compile preprocessFileLineNumbers "replay\highlights.sqf";
+call compile preprocessFileLineNumbers "replay\studio-layout.sqf";
+call compile preprocessFileLineNumbers "replay\navigation.sqf";
+call compile preprocessFileLineNumbers "replay\camera.sqf";
+call compile preprocessFileLineNumbers "replay\hud.sqf";
+call compile preprocessFileLineNumbers "replay\seek-state.sqf";
+call compile preprocessFileLineNumbers "replay\player.sqf";
+call compile preprocessFileLineNumbers "replay\pitch.sqf";
+call compile preprocessFileLineNumbers "replay\stance-time.sqf"; call compile preprocessFileLineNumbers "replay\layer116.sqf";
+call compile preprocessFileLineNumbers "replay\turret-pose.sqf";
+
+{diag_log format ["Drewski Replay Mod: %1",_x];} forEach (BRP_manifest select 8);
+[] spawn {
+    while {BRP_running} do {
+        private _ticket=[];
+        // Atomically consume one request; a new UI tap cannot be cleared accidentally.
+        isNil {
+            if (BRP_seekRequest >= 0 && {diag_tickTime>=BRP_seekDeadline}) then {
+                _ticket=[BRP_seekRequest,BRP_seekAdvance,BRP_seekGeneration];
+                BRP_seekRequest=-1;
+            };
+        };
+        if (count _ticket>0) then {_ticket call BRP_fnc_loadTime;};
+        sleep 0.01;
+    };
+};
+[] spawn {
+    while {BRP_running} do {
+        private _next=BRP_chunk+1;
+        if (!BRP_loading && {BRP_seekRequest<0} && {_next < (BRP_manifest select 5)} && {_next!=BRP_prefetchFailed} && {count BRP_prepared==0}) then {
+            try {
+                private _loaded=[_next] call BRP_fnc_readChunk;
+                if (BRP_chunk+1==_next && {BRP_seekRequest<0}) then {BRP_prepared=[_next,_loaded select 0,_loaded select 1,_loaded select 2];};
+            } catch {BRP_prefetchFailed=_next; diag_log format ["Drewski Replay Mod prefetch: %1",_exception];};
+        };
+        sleep 0.2;
+    };
+};
+BRP_lastFrame = diag_tickTime;
+BRP_soundVolume=soundVolume; BRP_audioActive=true;
+BRP_frameEH = addMissionEventHandler ["EachFrame", {
+    private _frameStart=diag_tickTime;
+    private _frameGap=diag_tickTime-BRP_lastFrame;
+    private _dt = (diag_deltaTime max 0) min 0.1; BRP_lastFrame = _frameStart;
+    if (!BRP_running) exitWith {};
+    private _audio=call BRP_fnc_transportLive;
+    if (_audio!=BRP_audioActive) then {0 fadeSound (if (_audio) then {BRP_soundVolume} else {0}); BRP_audioActive=_audio;};
+    if ((!isNull findDisplay 49 || {!isGameFocused}) && {!(uiNamespace getVariable ["BR350_audit",false])}) exitWith {BRP_keys = createHashMap; call BRP_fnc_freezePowertrains;};
+    if (!(call BRP_fnc_transportLive)) then {call BRP_fnc_freezePowertrains;} else {
+        if (BRP_loading || {BRP_seekRequest>=0}) then {call BRP_fnc_holdPowertrains;};
+    };
+
+    if (!BRP_loading && {BRP_seekRequest < 0}) then {
+        private _target=BRP_time;
+        if (BRP_playing) then {
+            private _advance=_dt*1000*BRP_rate + BRP_timeRemainder;
+            _target=BRP_time+_advance;
+            BRP_timeRemainder=_advance-(_target-BRP_time);
+            _target=_target min BRP_duration;
+        };
+        if (floor (_target/BRP_interval) != BRP_chunk) then {[_target,true] call BRP_fnc_seek;} else {
+            BRP_time = _target;
+            private _eventStart=diag_tickTime;
+            while {BRP_eventIndex < count BRP_events && {((BRP_events select BRP_eventIndex) select 1) <= BRP_time}} do {
+                [BRP_events select BRP_eventIndex] call BRP_fnc_event; BRP_eventIndex = BRP_eventIndex + 1;
+            };
+            BRP_profileEvent=(diag_tickTime-_eventStart)*1000;
+            private _renderStart=diag_tickTime;
+            call BRP_fnc_renderActors;
+            if (diag_tickTime >= (missionNamespace getVariable ["BRP_nvgCheck",0])) then {
+                BRP_nvgCheck=diag_tickTime+1;
+                {private _o=_x select 2; if ((_o getVariable ["BRP_nvgPosition",-1])>=0) then {[_o] call BRP_fnc_syncNVG;};} forEach BR102_near;
+            };
+            BRP_profileRender=(diag_tickTime-_renderStart)*1000;
+            private _fxStart=diag_tickTime;
+            {[_x] call BRP_fnc_effectEvent;} forEach BRP_pendingEffects;
+            BRP_pendingEffects=[];
+            call BRP_fnc_nativeShotFrame;
+            call BRP_fnc_effectFrame;
+            call BRP_fnc_engineAudioFrame;
+            BRP_profileEffects=(diag_tickTime-_fxStart)*1000;
+            if (BRP_time >= BRP_duration) then {BRP_playing = false;};
+        };
+    };
+    [_dt] call BRP_fnc_cameraFrame;
+    call BRP_fnc_lightFrame;
+    if (DRL_on || {count DRL_rigs>0}) then {call DRL_fnc_frame};
+    call BRP_fnc_hudFrame;
+    [_frameStart,_frameGap] call BRP_fnc_profileFrame;
+}];
+BRP_drawEH = addMissionEventHandler ["Draw3D", {if (BRP_running && {!BRP_loading}) then {call BRP_fnc_drawHighlights;}; if (BRP_running && {!BRP_loading} && {count BRP_turretStreaks>0}) then {call BRP_fnc_drawTurretShots;}; if (BRP_running && {BRP_hud} && {!BRP_loading}) then {call BRP_fnc_labels;};}];
+addMissionEventHandler ["Ended", {BRP_running=false; call DRL_fnc_clear; camUseNVG false; call BRP_fnc_clearEffects; 0 fadeSound BRP_soundVolume; BRP_camera cameraEffect ["TERMINATE","BACK"]; camDestroy BRP_camera;}];
+

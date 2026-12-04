@@ -1,0 +1,14 @@
+* text=auto
+*.ps1 text eol=crlf
+*.cs text eol=lf
+*.cjs text eol=lf
+*.md text eol=lf
+# The installer uses content digests when reconciling an existing recorder.
+recorder/payload/** -text
+*.pbo binary
+*.dll binary
+*.exe binary
+*.png binary
+*.bisign binary
+*.bikey binary
+

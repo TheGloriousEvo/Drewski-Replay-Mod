@@ -1,0 +1,26 @@
+name: Windows checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  toolkit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build desktop tool
+        shell: powershell
+        run: .\Build.ps1
+      - name: Test recorder installation
+        shell: powershell
+        run: .\recorder\tests\Test-Install.ps1
+      - name: Check JavaScript syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem producer,scripts,recorder/tests -Recurse -Filter '*.cjs' | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw $_.Name }
+          }
+
