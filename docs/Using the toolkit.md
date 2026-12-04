@@ -27,7 +27,7 @@ Keep the source log. The conversion report identifies missing packets and incomp
 
 ## Watch or share
 
-Open **Viewer setup → Open mod location**. In Arma 3 Launcher, use **Mods → Local mod** to enable `viewer\@DrewskiReplayMod`. Load the original terrain and content preset. Use **Install replay** for the finished PBO and open **Singleplayer → Scenarios**. To share, send the PBO and identify the required mod preset. Keep the PBO filename and terrain suffix.
+For Workshop installation, [subscribe to Drewski Replay Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884) and enable it in Arma 3 Launcher. You can include it in your regular mod preset. For local installation, open **Viewer setup → Open mod location**. In Arma 3 Launcher, use **Mods → Local mod** to enable `viewer\@DrewskiReplayMod`. Load the original terrain and content preset. Use **Install replay** for the finished PBO and open **Singleplayer → Scenarios**. To share, send the PBO and identify the required mod preset. Keep the PBO filename and terrain suffix.
 
 For dedicated replay hosting, put the PBO in the server's multiplayer missions folder. **Copy mod and key** installs the viewer and its public signature key. Load the viewer in the normal mod list on both host and client. The exported mission provides one spectator slot.
 

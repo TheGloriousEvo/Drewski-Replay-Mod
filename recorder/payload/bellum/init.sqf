@@ -193,8 +193,10 @@ if (isServer) then {
         [] spawn {
             // Allow Eden modules to finish applying their initial hide state.
             sleep 2;
+            private _started = diag_tickTime;
             private _tile = 500;
             private _side = ceil (worldSize / _tile);
+            private _tilesDone = 0;
             private _count = 0;
             private _failed = 0;
             for "_ix" from 0 to (_side - 1) do {
@@ -215,10 +217,11 @@ if (isServer) then {
                             };
                         };
                     } forEach (nearestTerrainObjects [_center,[],_tile*0.72,false,true]);
+                    _tilesDone = _tilesDone + 1;
                     sleep 0.001;
                 };
             };
-            diag_log format ["DREWSKI_HIDDEN_TERRAIN|captured=%1|failed=%2|complete=%3",_count,_failed,BAR_running];
+            diag_log format ["DREWSKI_HIDDEN_TERRAIN|captured=%1|failed=%2|complete=%3|tiles=%4/%5|elapsedSeconds=%6",_count,_failed,_tilesDone == _side*_side,_tilesDone,_side*_side,(diag_tickTime - _started) toFixed 2];
         };
     };
     [] execVM "bellum\server.sqf";

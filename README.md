@@ -2,6 +2,8 @@
 
 Install the recorder into an Arma 3 mission, convert the host's recording and watch each round as a playable scenario.
 
+**[Subscribe to Drewski Replay Mod on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884)** to watch a replay or add the viewer to a clan mod collection. Enable it in Arma 3 Launcher alongside the original match preset.
+
 **[Download the Windows toolkit](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip)** and extract the entire ZIP before opening **Drewski Replay Tools.exe**.
 
 - **Hosting a match?** Follow the [server admin guide](docs/Server-admin-guide.md) from installing the recorder through sending the finished replay to your clan.
