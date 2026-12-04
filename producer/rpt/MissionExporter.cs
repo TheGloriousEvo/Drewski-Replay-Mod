@@ -29,6 +29,7 @@ public sealed partial class MissionExporter {
     readonly Dictionary<string,Assembly> fragments=new Dictionary<string,Assembly>();
     readonly List<object> page=new List<object>();
     readonly List<string> warnings=new List<string>();
+    readonly List<object> missionObjects=new List<object>();
     readonly HashSet<string> classes=new HashSet<string>();
     string temp,spool,states,world,mission;
     string positionReference="ASL";
@@ -249,6 +250,12 @@ public sealed partial class MissionExporter {
         }
         if(!header)throw new FormatException("AAR header missing");
         switch(tag){
+            case "missionObject":
+                if(r.Length!=8 || !(r[3] is bool))throw new FormatException("Invalid mission object");
+                Str(r[1]);Str(r[2]);
+                for(int v=4;v<=6;v++){var vec=Arr(r[v]);if(vec.Length!=3)throw new FormatException("Invalid object vector");foreach(var n in vec)Num(n);}
+                if(Num(r[7])<=0)throw new FormatException("Invalid object scale");
+                missionObjects.Add(r.Skip(1).ToArray());break;
             case "entity":
                 if(r.Length!=8)throw new FormatException("Invalid entity");int id=Id(r[2]);
                 var def=new object[]{"e",Time(r[1]),id,Str(r[6]),Str(r[5]),Int(r[3]),Int(r[4]),r[7]};
@@ -317,6 +324,7 @@ public sealed partial class MissionExporter {
             FinishCombat();
             foreach(var writer in writers.Values)writer.Dispose();writers.Clear();FlushPage();
             Data(Path.Combine(temp,"replay","state-layouts.sqf"),channelLayouts.ToArray());
+            Data(Path.Combine(temp,"replay","mission-objects.sqf"),missionObjects.ToArray());
             incomplete+=fragments.Count;fragments.Clear();
             if(recoveredFragmentTimes>0)warnings.Add("Recovered legacy rounded state-fragment timestamps: "+recoveredFragmentTimes+". Used exact timestamp from matching revision fragments; payload unchanged.");
             if(incomplete>0)warnings.Add("Incomplete state revisions: "+incomplete+". Affected state may be missing.");
