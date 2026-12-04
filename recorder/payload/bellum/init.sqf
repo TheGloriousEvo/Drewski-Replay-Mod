@@ -171,6 +171,56 @@ if (isServer) then {
         productVersion select 2, productVersion select 3, isClass (_patches >> "cba_main"),
         isClass (_patches >> "ace_medical"), _hasRadio, round (BAR_replayInterval*1000),
         if (BAR_nativeEnabled) then {"native"} else {"rpt"}];
+    // Static mission scenery snapshot, separate from actor capture.
+    if (missionNamespace getVariable ["BAR_recordMissionObjects",true]) then {
+        private _objects = (allMissionObjects "All") arrayIntersect (allMissionObjects "All");
+        {_objects pushBackUnique _x;} forEach (allSimpleObjects []);
+        private _count = 0;
+        {
+            private _o = _x;
+            if (!isNull _o && {!(_o isKindOf "AllVehicles")} && {!(_o isKindOf "Logic")} && {!(_o isKindOf "EmptyDetector")} && {!isObjectHidden _o}) then {
+                private _model = (getModelInfo _o) param [1,""];
+                if (_model != "" && {count _model <= 256} && {count typeOf _o <= 256}) then {
+                    ["missionObject",toArray (typeOf _o),toArray _model,isSimpleObject _o,getPosWorld _o,vectorDir _o,vectorUp _o,getObjectScale _o] call BAR_fnc_emit;
+                    _count = _count + 1;
+                };
+            };
+        } forEach _objects;
+        diag_log format ["DREWSKI_MISSION_OBJECTS|captured=%1",_count];
+    };
+    // Hidden terrain is a separate startup survey, independent of browser export.
+    if (missionNamespace getVariable ["BAR_recordHiddenTerrain",true]) then {
+        [] spawn {
+            // Allow Eden modules to finish applying their initial hide state.
+            sleep 2;
+            private _tile = 500;
+            private _side = ceil (worldSize / _tile);
+            private _count = 0;
+            private _failed = 0;
+            for "_ix" from 0 to (_side - 1) do {
+                if (!BAR_running) exitWith {};
+                for "_iy" from 0 to (_side - 1) do {
+                    if (!BAR_running) exitWith {};
+                    private _center = [(_ix + 0.5)*_tile,(_iy + 0.5)*_tile,0];
+                    {
+                        private _o = _x;
+                        if (isObjectHidden _o) then {
+                            private _pos = getPosWorld _o;
+                            if (floor ((_pos select 0)/_tile) == _ix && {floor ((_pos select 1)/_tile) == _iy}) then {
+                                private _model = (getModelInfo _o) param [1,""];
+                                if (_model != "") then {
+                                    // Reserved class marker in the existing static object record format.
+                                    if (["missionObject",toArray "#hiddenTerrain",toArray _model,false,_pos,vectorDir _o,vectorUp _o,1] call BAR_fnc_emit) then {_count = _count + 1;} else {_failed = _failed + 1;};
+                                } else {_failed = _failed + 1;};
+                            };
+                        };
+                    } forEach (nearestTerrainObjects [_center,[],_tile*0.72,false,true]);
+                    sleep 0.001;
+                };
+            };
+            diag_log format ["DREWSKI_HIDDEN_TERRAIN|captured=%1|failed=%2|complete=%3",_count,_failed,BAR_running];
+        };
+    };
     [] execVM "bellum\server.sqf";
     if (BAR_recordReplayState) then {[] execVM "bellum\replay-server.sqf";};
     if (BAR_browserExport && {BAR_mapReference isEqualType "" && {count BAR_mapReference == 64}}) then {
