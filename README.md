@@ -1,14 +1,22 @@
 # Drewski Replay Mod
 
-Install the recorder into an Arma 3 mission, convert the host's recording and watch each round as a playable scenario.
+## Description
 
-**[Subscribe to Drewski Replay Mod on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884)** and enable it in your clan's usual operation preset. Members can use that same preset to watch the replay after the match.
+Drewski Replay Mod lets you revisit an Arma 3 operation from another player's perspective. Follow a player, move the camera freely, or scrub the timeline to see what happened elsewhere during the match. Server admins add the recorder to a mission before play, then convert the server log into one playable Arma mission file (`.pbo`) per round to share with the group.
 
-**[Download the Windows toolkit](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip)** and extract the entire ZIP before opening **Drewski Replay Tools.exe**.
+## Installation
 
-- **Hosting a match?** Follow the [server admin guide](docs/Server-admin-guide.md) from installing the recorder through sending the finished replay to your clan.
-- **Received a replay?** Follow [Watch a replay on your own PC](docs/Server-admin-guide.md#watch-a-replay-on-your-own-pc). You need the replay PBO, the shared Drewski Replay Mod loaded in Arma 3 Launcher, and the original terrain and content mods.
-- **Looking for controls or conversion options?** See the [toolkit guide](docs/Using%20the%20toolkit.md).
+### Watch a replay
+
+1. Subscribe to the viewer and enable it in Arma 3 Launcher alongside the mods used in the match. For clans, add it to your usual **operation mod preset** so everyone can use that same mod list afterward. [Get the viewer on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884)
+2. In Steam, right-click **Arma 3 → Manage → Browse local files**. Copy the replay `.pbo` into the **Missions** folder, then launch the game and open **Singleplayer → Scenarios**. [Full viewing instructions](docs/Server-admin-guide.md#watch-a-replay-on-your-own-pc)
+
+### Record a mission and share it
+
+1. Download the Windows toolkit, extract the entire ZIP, and open **Drewski Replay Tools.exe**. [Download the Windows toolkit](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip)
+2. Before the match, use **Mission recorder** to add recording to your editable mission. After the match, use **Replay converter** to turn the host's log (`.rpt`) into a replay. [Step-by-step server admin guide](docs/Server-admin-guide.md)
+
+For camera controls and conversion options, see the [toolkit guide](docs/Using%20the%20toolkit.md).
 
 ## Working on the source
 
