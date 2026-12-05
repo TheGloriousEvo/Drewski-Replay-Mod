@@ -1,50 +1,41 @@
-# From server mission to clan replay
+# Record a clan operation and share the replay
 
-You will handle two mission files. **The first PBO is the mission your clan plays.** It contains the recorder. **The second PBO is the replay your clan watches.** You create it after the match from the server log. Keep them in separate folders so you can tell them apart.
+**Server admins:** Use the Windows toolkit to prepare the mission before the operation and convert the server log afterward. The mission you upload to the server contains the recorder.
 
-**Recommended for clans:** Before the operation, enable [Drewski Replay Mod from Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884) in your usual Arma 3 Launcher preset and share that preset with the group. After the match, send the replay PBO. Members can install it, select the same preset they played with, and watch. Steam handles the viewer installation and updates.
+**Clan members:** If someone sent you a finished replay, skip to [Watch a replay on your own PC](#watch-a-replay-on-your-own-pc). You can watch with Arma 3, the shared viewer mod and the mods from the match. Only the admin needs the Windows toolkit.
 
-## 1. Install the recorder in your mission
+## Before the operation
 
-1. On a Windows PC with Arma 3 installed, [download the Windows toolkit](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip). In File Explorer, right-click the ZIP, choose **Extract All**, then open **Drewski Replay Tools.exe** from the extracted folder.
-2. Select **Mission recorder**. Choose the editable mission's `mission.sqm`. To find it in Eden, open the mission and choose **Scenario → Open Scenario Folder**. If you received only a packed PBO, ask the mission author for the editable folder.
-3. Click **Check mission**. Resolve any conflict shown in the job log. The installer backs up the files it changes beside the mission in `.drewski-replay-backups`.
-4. Choose an output folder and click **Install and export PBO**. The resulting PBO is the one to run on the server.
+**Set up the clan mod preset once.** A *mod preset* is the list of mods Arma 3 Launcher enables together. Subscribe to [Drewski Replay Mod on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884), enable it alongside the usual operation mods, and save the mod preset. Use the preset export option to share its HTML file with the clan. Members can then select the same mod preset for the match and the replay. The viewer supplies playback animations, even when the original mission used only vanilla Arma 3.
 
-## 2. Record the match
+1. **Get the toolkit.** [Download the Windows toolkit ZIP](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip). In File Explorer, right-click the downloaded ZIP, choose **Extract All**, then open **Drewski Replay Tools.exe** in the extracted folder. The converter needs access to an installed Arma 3 game folder for its animation files.
+2. **Find the editable mission.** Open it in Arma 3’s Eden Editor and choose **Scenario → Open Scenario Folder**. The file you need is `mission.sqm`. Eden missions usually live under `Documents\Arma 3\missions` or `Documents\Arma 3 - Other Profiles\<profile>\missions`. If you only have a packed mission (`.pbo`), ask the mission maker for the editable folder.
+3. **Build the mission your clan will play.** In the toolkit, open **Mission recorder**, select `mission.sqm`, and click **Check mission**. Under **Server deployment**, choose a folder for **Mission PBO destination**, then click **Install and export PBO**. Click **Open folder** to find the file to upload. A PBO is Arma’s packed mission file. The toolkit backs up edited files beside the original mission folder.
+4. **Run that PBO on the server.** Upload it to **MPMissions** in the server’s Arma installation. If you rent a server, use your host’s file manager. If the server checks mod signatures, copy the public `.bikey` file from `@DrewskiReplayMod\keys` into the server’s `keys` folder before players join. Select the uploaded mission and launch it with your usual server mods. Leave logging enabled (remove `-noLogs` from the server launch options if present). Recording starts automatically. By default, players briefly see **Recording enabled** near the top left. Try a short round before your first event, end it normally, and follow the steps below.
 
-1. Copy that PBO into **MPMissions** inside the dedicated server's Arma installation. Select the mission in your server manager or mission rotation.
-2. Start the server with its usual terrain and gameplay mods. Leave RPT logging enabled and remove `-noLogs` if present. Live players can join with the normal clan preset. The mission scripts record the round without requiring players to install the playback addon.
-3. The recorder snapshots placed scenery and scans for hidden terrain once per mission. Search the server RPT for `DREWSKI_HIDDEN_TERRAIN` to see whether it finished, how many tiles it covered and the elapsed seconds. Actor recording runs during the scan. Before a clan event, run a short round, move around, end the mission normally, and convert and watch the replay using the steps below. This checks the full path on your own server.
-4. After the match, copy the host's `arma3server*.rpt` covering that session to the Windows PC. A dedicated server normally writes it in its configured `-profiles` directory or the server account's local application data. For a listen server, check `%LOCALAPPDATA%\Arma 3` on the host PC. Keep the original log until you have checked every round.
+## After the operation
 
-## 3. Convert and distribute the replay
-
-1. Open **Drewski Replay Tools.exe → Replay converter**. Select the server RPT you copied.
-2. Choose **Custom folder** and pick an empty folder for the finished replays. Leave the round selection at its default to export every recorded round, including two runs of the same mission. Click **Convert and export**.
-3. Check the conversion report for incomplete rounds or missing packets. If you recorded several rounds, check that you received a replay PBO for each expected round. Preview the start, middle and end of the one you intend to share.
-4. Send clan members the **finished replay PBO** and identify the operation preset to use. Include the preset for anyone who missed the match. Keep the PBO's full filename, including the terrain suffix.
+1. **Get the host’s log.** An RPT is Arma’s log file. Choose the log from the server run that hosted the match. Its filename can be dated earlier than the mission if the server was already running. Keep the whole file, even if the mission ran twice.
+   - **Dedicated server:** Look for the matching `arma3server*.rpt`. Check the host’s logs panel or the folder named by the server’s `-profiles` launch option. On a Windows server with the default location, check `%LOCALAPPDATA%\Arma 3` under the account that runs the server.
+   - **Hosted from the in-game multiplayer menu:** On the PC that hosted, paste `%LOCALAPPDATA%\Arma 3` into File Explorer’s address bar and find the `Arma3*.rpt` for that session.
+2. **Convert the log.** If the converter runs on the host, open the RPT there. Otherwise, copy the whole RPT to the computer running the converter. In **Drewski Replay Tools.exe → Replay converter**, select that file, choose **Custom folder**, and pick an empty output folder. Click **Convert and export**. By default you get one **replay PBO per recorded round**. Check the report for incomplete rounds and keep the RPT until you’ve checked the replays.
+3. Click **Open export folder**. **Send the file ending in `.pbo`** to your clan and keep its full filename. The adjacent `.pbo.json` file is the conversion report. Tell members which operation mod preset to select, and include the preset for anyone who missed the match.
 
 ## Watch a replay on your own PC
 
-1. **Select the operation preset** in Arma 3 Launcher. If you're new to the group, use **Mods → Preset → Import** to load the preset your admin sent and let Steam finish downloading. If the preset predates the viewer, [subscribe on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884) and enable **Drewski Replay Mod** alongside the match mods.
-2. **Install the replay.** In Steam, right-click **Arma 3 → Manage → Browse local files** and copy the finished PBO into the game's **Missions** folder. If you have the Windows toolkit, open **Viewer setup**, choose **Singleplayer**, and click **Install replay**.
-3. **Watch.** Start Arma 3 with that preset. Open **Singleplayer → Scenarios**, select the replay and choose **Play**. Press **Tab** for the menus. Open **Controls** for camera and timeline keys, or double-click a name in **Players** to follow that person.
+1. In **Arma 3 Launcher → Mods**, select the clan’s **mod preset for that operation**. If the admin sent you a preset file, choose **Preset → Import**. If the mod preset is missing the viewer, [subscribe to Drewski Replay Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884) and enable it under **Mods**. Let Steam finish downloading before you launch.
+2. In your **Steam Library**, right-click **Arma 3 → Manage → Browse local files**. Open **Missions** in that folder (create it if needed) and copy the replay PBO directly into it. For example, an Altis replay might end up at `Arma 3\Missions\Replay.Altis.pbo`.
+3. Launch Arma 3 and open **Singleplayer → Scenarios**. Select the replay and click **Play**. Press **Tab** for replay menus and controls.
 
-For a local viewer installation, extract the Windows toolkit, choose **Viewer setup → Open mod location**, then select the **`@DrewskiReplayMod` folder** in **Arma 3 Launcher → Mods → Local mod** and enable it.
+**Received a mission folder containing `mission.sqm`?** If you put that folder in your Arma profile’s `missions` folder under Documents, it may appear only in the Eden Editor. From the main menu, choose **Editor**, select the mission’s terrain, then use **Scenario → Open** to load it. Choose **Play → Play in Singleplayer** to watch.
 
-**Why the viewer mod is required.** The PBO contains the recorded round. The shared mod supplies playback animation definitions Arma must load at startup, including support for rifle pitch and seated poses. It is required even for a vanilla recording. Clan members don't need to convert the log or build an animation pack.
+## If something goes wrong
 
-## Host a finished replay on a dedicated server
-
-1. Copy the **finished replay PBO** into the replay server's **MPMissions** folder.
-2. Use **Viewer setup → Copy mod and key** for the server installation. If you manage the server remotely, transfer the included `@DrewskiReplayMod` folder and put its public `.bikey` in the server's `keys` folder.
-3. Enable **Drewski Replay Mod** in the server's normal **`-mod`** list alongside the original match mods. Joining viewers also need the viewer mod and match preset loaded. Restart the server after updating its mod list.
-4. Select the replay mission and join its spectator slot. Each exported replay has **one spectator slot**. For multiple people to watch independently, distribute the same PBO for local singleplayer viewing.
-
-| If you see this | Check this first |
+| Symptom | First thing to check |
 | --- | --- |
-| No recording found | Confirm the server ran the newly exported live mission and that you selected the host's log from that round. |
-| Missing `DRPortableDirect` | Check that Drewski Replay Mod is **loaded** on the viewing PC and on a dedicated replay host. Restart Arma after enabling it. |
-| Missing terrain, vehicles or equipment | Reload the match's original Launcher preset and allow Steam downloads to finish. |
-| Replay missing from Scenarios | Check that the finished PBO is directly in the game's singleplayer **Missions** folder with its terrain suffix intact. |
+| Converter finds no recording | Did the host run the newly exported mission, and did you select the host’s RPT from that session? |
+| Missing `DRPortableDirect` | Enable Drewski Replay Mod in the Launcher and restart Arma. |
+| Missing map, vehicles or equipment | Select the original match’s mod preset and let Steam finish downloading its mods. |
+| Replay missing from Scenarios | Check that the PBO is directly in the game’s **Missions** folder and still has its original filename. |
+
+For local addon installation and other export options, see the [toolkit guide](Using%20the%20toolkit.md).
