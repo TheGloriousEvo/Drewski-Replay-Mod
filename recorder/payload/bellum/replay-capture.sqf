@@ -11,14 +11,14 @@ BAR_richRates = createHashMap;
 BAR_fnc_richPush = {
     params ["_object", "_rows"];
     if (!BAR_accepting || {isRemoteExecuted}) exitWith {false};
-    if (isNull _object || {!local _object}) exitWith {BAR_richDropped=BAR_richDropped+count _rows; ["captureOwnershipChanged",count _rows,[netId _object]] call BAR_fnc_deliveryNote; false};
+    if (isNull _object || {!BAR_serverOnly && {!local _object}}) exitWith {BAR_richDropped=BAR_richDropped+count _rows; ["captureOwnershipChanged",count _rows,[netId _object]] call BAR_fnc_deliveryNote; false};
     private _id=_object getVariable ["BAR_id",-1];
     if (_id<0 || {(_rows findIf {(_x select 2)!=_id})>=0}) exitWith {BAR_richDropped=BAR_richDropped+count _rows; false};
     if (isServer && {!isNil "BAR_queue"}) exitWith {
         private _ok=false;
         isNil {
-            // Match the existing server ownership rule, including SP locality.
-            if (BAR_running && {local _object} && {!isMultiplayer || {owner _object==2}}) then {
+            // The server addon samples replicated state itself. Embedded capture still uses the owner.
+            if (BAR_running && {BAR_serverOnly || {local _object && {!isMultiplayer || {owner _object==2}}}}) then {
                 _ok=_rows call BAR_fnc_queueRows;
             } else {BAR_richDropped=BAR_richDropped+count _rows;};
         };
@@ -101,6 +101,7 @@ BAR_fnc_vehicleLampTag = {
 // helmet reading while an optic, turret or remote camera owns the view.
 BAR_fnc_nvgPosition = {
     params ["_o"];
+    if (BAR_serverOnly && {!local _o}) exitWith {-1};
     private _item=hmd _o;
     if (_item=="") exitWith {_o setVariable ["BAR_nvgLast",nil]; -1};
     private _mode=currentVisionMode _o;
@@ -145,7 +146,7 @@ BAR_fnc_richVisual = {
         } else {[if (!isNull _parent) then {_parent unitTurret _o} else {[]},[_o] call BAR_fnc_nvgPosition]})
 };
 if (!BAR_recordReplayState) exitWith {};
-call compile preprocessFileLineNumbers "bellum\vehicle-capture.sqf";
+call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\vehicle-capture.sqf");
 // Every field, quantization, observer and refresh policy below is retained from v73.
 BAR_captureCache=createHashMap; BAR_captureDue=createHashMap;
 BAR_captureObjects=[]; BAR_captureCursor=0;
@@ -302,7 +303,7 @@ BAR_fnc_captureActor={
 };
 [] spawn {
     waitUntil {sleep 0.1; !isNil "BAR_startTime"};
-    call compile preprocessFileLineNumbers "bellum\replay-ace.sqf";
+    call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\replay-ace.sqf");
     // Discovery stays scheduled. It never reads actor poses or runs inside the frame budget.
     private _lastStats=diag_tickTime;
     BAR_captureEH=addMissionEventHandler ["EachFrame",{
@@ -314,7 +315,7 @@ BAR_fnc_captureActor={
             private _o=BAR_captureObjects select BAR_captureCursor;
             BAR_captureCursor=BAR_captureCursor+1; _visited=_visited+1;
             private _id=_o getVariable ["BAR_id",-1];
-            if (!isNull _o && {local _o} && {_id>=0}) then {
+            if (!isNull _o && {BAR_serverOnly || {local _o}} && {_id>=0}) then {
                 private _now=diag_tickTime;
                 private _due=BAR_captureDue getOrDefault [_id,-1];
                 if (_now>=_due) then {
@@ -338,7 +339,7 @@ BAR_fnc_captureActor={
         private _revision=missionNamespace getVariable ["BAR_registryRevision",0];
         private _found=entities [["CAManBase", "LandVehicle", "Air", "Ship"], [], true, false];
         private _seen=createHashMap;
-        _found=_found select {!isNull _x && {local _x} && {(_x getVariable ["BAR_id",-1])>=0}};
+        _found=_found select {!isNull _x && {BAR_serverOnly || {local _x}} && {(_x getVariable ["BAR_id",-1])>=0}};
         {_seen set [_x getVariable ["BAR_id",-1],true];} forEach _found;
         // Publish registry and retire caches atomically relative to the frame callback.
         isNil {

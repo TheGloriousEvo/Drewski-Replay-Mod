@@ -16,6 +16,8 @@ jobs:
       - name: Test recorder installation
         shell: powershell
         run: .\recorder\tests\Test-Install.ps1
+      - name: Test server recorder addon build
+        run: node recorder/tests/check-addon.cjs
       - name: Check JavaScript syntax
         shell: pwsh
         run: |

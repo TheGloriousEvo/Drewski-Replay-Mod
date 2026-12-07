@@ -2,8 +2,10 @@ Drewski Replay Tools
 
 Extract the ZIP and open Drewski Replay Tools.exe. Keep the folders together.
 
-1. Record. In Mission recorder, choose the original mission.sqm. Choose Install
-   and export PBO for a multiplayer server, or Install recorder for an Eden test.
+1. Record. In Mission recorder, choose Build server addon for a dedicated server.
+   Copy @DrewskiReplayRecorder to the Arma 3 server folder and load it with
+   -serverMod=@DrewskiReplayRecorder. Start your usual mission. For Eden or
+   hosted multiplayer, use the embedded mission recorder.
 2. Convert. In Replay converter, choose the host's finished RPT and an output
    folder. Choose Convert and export. Each recorded round becomes a mission PBO.
 3. Watch. Subscribe to Drewski Replay Mod on Steam Workshop and enable it in Arma 3 Launcher with the recording's terrain and content mods. A local copy is also available in Viewer setup. Install the replay and open Singleplayer > Scenarios. Press Tab for replay controls.

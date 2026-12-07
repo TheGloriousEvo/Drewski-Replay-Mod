@@ -67,7 +67,7 @@ BAR_fnc_deliveryAck={
 };
 if (isServer) then {
     BAR_sessionKey=str systemTimeUTC+":"+str diag_tickTime;
-    publicVariable "BAR_sessionKey";
+    if (!BAR_serverOnly) then {publicVariable "BAR_sessionKey";};
     BAR_deliveryOwnerHealth=createHashMap; BAR_hcCredentials=createHashMap; BAR_hcNext=0;
     BAR_deliveryLeases=createHashMap; BAR_deliveryEpochs=createHashMap; BAR_deliveryPeers=createHashMap;
     BAR_fnc_deliveryLease={
@@ -245,7 +245,7 @@ if (isServer) then {
     waitUntil {sleep 0.1; !isNil "BAR_startTime" && {!isNil "BAR_sessionKey"}};
     BAR_deliveryEH=addMissionEventHandler ["EachFrame",{
         call BAR_fnc_deliveryHealth;
-        if (isServer) exitWith {call BAR_fnc_deliveryFlushAck;};
+        if (isServer) exitWith {if (!BAR_serverOnly) then {call BAR_fnc_deliveryFlushAck;};};
         if (!BAR_accepting && {BAR_txRows==0}) exitWith {};
         private _start=diag_tickTime; private _sent=0;
         {

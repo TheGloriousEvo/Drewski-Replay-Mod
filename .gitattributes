@@ -5,6 +5,7 @@
 *.md text eol=lf
 # The installer uses content digests when reconciling an existing recorder.
 recorder/payload/** -text
+recorder/addon-source/** text eol=lf
 *.pbo binary
 *.dll binary
 *.exe binary

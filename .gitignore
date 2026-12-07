@@ -4,6 +4,7 @@
 /producer/rpt/BellumArchive.exe
 # Review the signed mod and derivatives before distributing a public binary release.
 /viewer/@DrewskiReplayMod/
+/recorder/@DrewskiReplayRecorder/
 *.rpt
 *.rpt.gz
 *.brl

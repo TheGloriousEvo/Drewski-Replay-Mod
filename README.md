@@ -14,7 +14,7 @@ Drewski Replay Mod lets you revisit an Arma 3 operation from another player's pe
 ### Record a mission and share it
 
 1. Download **Drewski Replay Tools**. In Windows File Explorer, right-click the ZIP, choose **Extract All**, then open **Drewski Replay Tools.exe** inside the extracted folder. [Download Drewski Replay Tools for Windows](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip)
-2. Before the operation, select **Mission recorder** in the app. Choose the `mission.sqm` file inside your editable Arma 3 mission folder, pick an output folder, and click **Install and export PBO**. Run the resulting `.pbo` mission on your server to record the match.
+2. For a dedicated server, select **Mission recorder → Build server addon**. Copy `@DrewskiReplayRecorder` to the server’s Arma 3 folder, add `-serverMod=@DrewskiReplayRecorder` to its launch options, and start your usual mission. For Eden or hosted multiplayer, use the [embedded mission recorder](docs/Using%20the%20toolkit.md#embed-the-recorder-in-a-mission).
 3. After the operation, select **Replay converter** in the same app. Choose the Arma 3 log file (`.rpt`) from the computer that hosted the match, select an output folder, and click **Convert and export**. Send your group the new replay file ending in `.pbo`. [Server admin guide with mission and log locations](docs/Server-admin-guide.md)
 
 ### Watch a replay
@@ -32,7 +32,7 @@ Start with the function map to find the owner of a menu, capture field, conversi
 | Directory | Responsibility |
 | --- | --- |
 | `app/` | Desktop UI and job selection |
-| `recorder/` | Mission installation and live capture |
+| `recorder/` | Dedicated server addon, mission installation and live capture |
 | `producer/` | Log decoding, animation preparation, mission export and in-game replay scripts |
 | `viewer/` | Shared Arma addon, build inputs and engine fixtures |
 | `scripts/` | Packaging, runtime setup and installation helpers |
