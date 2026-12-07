@@ -1,4 +1,4 @@
-call compile preprocessFileLineNumbers "bellum\grenades.sqf";
+call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\grenades.sqf");
 BAR_localQueue = []; BAR_traces = []; BAR_shotId = 0; BAR_localDropped = 0;
 BAR_fnc_localPush = {
     if (!(missionNamespace getVariable ["BAR_accepting",true])) exitWith {};
@@ -183,7 +183,7 @@ BAR_fnc_hook = {
         _this setVariable ["BAR_hooked", true];
         // A transfer can occur just after the periodic registry scan.
         // Register the new owner immediately, but leave sampling to the normal clock.
-        if (BAR_recordReplayState) then {
+        if (BAR_recordReplayState && {!BAR_serverOnly}) then {
             _this addEventHandler ["Local", {
                 params ["_unit","_mine"];
                 if (isNil "BAR_captureObjects" || {!BAR_accepting}) exitWith {};

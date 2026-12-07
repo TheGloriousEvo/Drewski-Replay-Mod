@@ -42,7 +42,7 @@ BAR_fnc_finishSession = {
     if (missionNamespace getVariable ["BAR_sessionEnded",false]) exitWith {};
     if (!isNil "BAR_doorsEH") then {removeMissionEventHandler ["EachFrame",BAR_doorsEH];terminate BAR_doorsWorker};
     BAR_nativeFinalizing=true;
-    BAR_sessionEnded = true; BAR_writerActive=false; removeMissionEventHandler ["EachFrame",BAR_writerEH]; BAR_accepting=false; publicVariable "BAR_accepting";
+    BAR_sessionEnded = true; BAR_writerActive=false; removeMissionEventHandler ["EachFrame",BAR_writerEH]; BAR_accepting=false; if (!BAR_serverOnly) then {publicVariable "BAR_accepting";};
     BAR_ownerSenderActive=false;
     if (!isNil "BAR_ownerSenderEH") then {removeMissionEventHandler ["EachFrame",BAR_ownerSenderEH];};
     // Flush accepted server rows, then the server-owned sender tail while ownership
@@ -81,7 +81,7 @@ BAR_fnc_finishSession = {
     };
     ["end", call BAR_fnc_ms, BAR_dropped] call BAR_fnc_emit;
     call BAR_fnc_nativeClose;
-    BAR_status=[BAR_seq,BAR_payloadBytes,BAR_dropped,serverTime,false]; publicVariable "BAR_status";
+    BAR_status=[BAR_seq,BAR_payloadBytes,BAR_dropped,serverTime,false]; if (!BAR_serverOnly) then {publicVariable "BAR_status";};
 };
 addMissionEventHandler ["Ended", {call BAR_fnc_finishSession;}];
 addMissionEventHandler ["MPEnded", {call BAR_fnc_finishSession;}];
@@ -109,8 +109,8 @@ while {BAR_running} do {
                         default {1};
                     };
                     private _id = _nextId; _nextId = _nextId + 1;
-                    [_o,_id] call BAR_fnc_deliveryLease;
-                    _o setVariable ["BAR_id", _id, true];
+                    if (!BAR_serverOnly) then {[_o,_id] call BAR_fnc_deliveryLease;};
+                    _o setVariable ["BAR_id", _id, !BAR_serverOnly];
                     private _name = if (_kind == 0) then {name _o} else {getText (configFile >> "CfgVehicles" >> typeOf _o >> "displayName")};
                     private _class = typeOf _o;
                     private _entity = ["entity", call BAR_fnc_ms, _id, _kind, ([west,east,independent,civilian] find side _o) + 1,
@@ -132,7 +132,7 @@ while {BAR_running} do {
                     _known set [_net, _entry];
                 };
                 private _id = _entry select 0;
-                [_o,_id] call BAR_fnc_deliveryLease;
+                if (!BAR_serverOnly) then {[_o,_id] call BAR_fnc_deliveryLease;};
                 if (BAR_recordBrowserSnapshots) then {
                 private _mount = if (vehicle _o == _o) then {-1} else {(vehicle _o) getVariable ["BAR_id", -1]};
                 private _p = _o call BAR_fnc_pos;
@@ -168,7 +168,7 @@ while {BAR_running} do {
     {
         if !(_seen getOrDefault [_x, false]) then {
             ["gone", call BAR_fnc_ms, (_known get _x) select 0] call BAR_fnc_emit;
-            [(_known get _x) select 0] call BAR_fnc_deliveryRetire;
+            if (!BAR_serverOnly) then {[(_known get _x) select 0] call BAR_fnc_deliveryRetire;};
             _known deleteAt _x;
         };
     } forEach keys _known;
@@ -182,7 +182,7 @@ while {BAR_running} do {
         _lastStats = diag_tickTime;
     };
     // Small receipt for clients/JIP; does not add records to the RPT.
-    if (diag_tickTime-_lastStatus>=2) then {
+    if (!BAR_serverOnly && {diag_tickTime-_lastStatus>=2}) then {
         BAR_status=[BAR_seq,BAR_payloadBytes,BAR_dropped,serverTime,BAR_running]; publicVariable "BAR_status";
         _lastStatus=diag_tickTime;
     };

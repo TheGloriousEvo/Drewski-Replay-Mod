@@ -1,6 +1,12 @@
 # Record, convert and watch
 
-## Record a mission
+## Record on a dedicated server
+
+Open **Mission recorder**, choose a **Recorder addon destination**, then click **Build server addon**. Copy the generated `@DrewskiReplayRecorder` folder into the server’s Arma 3 installation and load it with `-serverMod=@DrewskiReplayRecorder`. Keep RPT logging enabled and start the original mission PBO. [Dedicated server setup](Server-admin-guide.md#before-the-operation)
+
+## Embed the recorder in a mission
+
+Use the embedded recorder for Eden, hosted multiplayer, or to collect owner-local details such as player projectile traces.
 
 1. Extract the Windows ZIP. Open **Drewski Replay Tools.exe** and select **Mission recorder**.
 2. Choose the editable mission's `mission.sqm`. In Eden, **Scenario → Open Scenario Folder** opens its location. If you only have a PBO, obtain the editable source from the mission author.
@@ -17,7 +23,7 @@ Choose **Singleplayer**, **Multiplayer**, or **Custom folder**, then **Convert a
 
 | Input | How to use it |
 | --- | --- |
-| `.rpt` or `.rpt.gz` | Select a log from a mission with the recorder installed. |
+| `.rpt` or `.rpt.gz` | Select a log from a round captured by the server addon or embedded recorder. |
 | `.aar.gz` | Select a decoded recording. Use all rounds to read the archive regardless of its original round number. |
 | `.brl` | Select a completed background recording. This format requires the bundled legacy reader. |
 | Original 3.6.5 producer PBO | Supply its matching animation bank in the legacy options. |
@@ -44,6 +50,6 @@ Press **Tab** to open or close the menus, **H** to show or hide the HUD, and **M
 
 ## Troubleshooting
 
-- **No recording found.** Check that the host ran the edited mission and that you selected its RPT.
+- **No recording found.** Check that the dedicated server loaded the addon or that the mission contains the embedded recorder. Select the host’s RPT.
 - **Missing DRPortableDirect.** Enable the shared viewer and restart Arma. For any other missing addon, check the original terrain and gameplay preset.
 - **Existing installation differs.** Preserve the existing copy and follow the file-specific message in the job log. Choose a separate output folder when testing another build.

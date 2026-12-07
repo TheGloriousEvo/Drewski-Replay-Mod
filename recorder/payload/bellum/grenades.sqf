@@ -1,5 +1,5 @@
 // Identity metadata only. Projectile sampling and effects keep their existing behavior.
-call compile preprocessFileLineNumbers "bellum\grenade-catalog.sqf";
+call compile preprocessFileLineNumbers ((missionNamespace getVariable ["BAR_scriptRoot",""]) + "bellum\grenade-catalog.sqf");
 BAR_fnc_grenadeClass = {
     params ["_ammo", "_mag"];
     private _a = BAR_grenadeAmmo getOrDefault [toLower _ammo, ""];

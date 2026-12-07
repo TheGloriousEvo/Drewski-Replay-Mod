@@ -44,6 +44,10 @@ $mission=Join-Path $run "Operator's Demo.VR"
 [IO.File]::Copy((Join-Path $fixtureRoot 'viewer\tests\RecorderProbe.VR\mission.sqm'),(Join-Path $mission 'mission.sqm'))
 $original='diag_log "Existing mission";'
 [IO.File]::WriteAllText((Join-Path $mission 'init.sqf'),$original)
+$modOutput=Join-Path $run 'mods'
+Set-Box 'recorderModDest' $modOutput
+Click 'Build server addon';Done 'Server recorder built.'
+if (!(Test-Path -LiteralPath (Join-Path $modOutput '@DrewskiReplayRecorder\addons\dr_recorder.pbo'))) {throw 'Recorder addon missing.'}
 $mp=Join-Path $run 'MPMissions'
 Set-Box 'mission' (Join-Path $mission 'mission.sqm');Set-Box 'packDest' $mp
 Click 'Check mission';Done 'Mission check finished.'

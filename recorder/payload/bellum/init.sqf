@@ -1,7 +1,10 @@
-// Execute once on EVERY machine from mission init.sqf, including headless clients.
+// The mission installer starts this on every machine. The addon starts it on the server.
 if (!isNil "BAR_started") exitWith {};
 BAR_started = true;
-call compile preprocessFileLineNumbers "bellum\config.sqf";
+params [["_scriptRoot","",[""]]];
+BAR_scriptRoot = _scriptRoot;
+BAR_serverOnly = isServer && {BAR_scriptRoot != ""};
+call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\config.sqf");
 BAR_verifiedShotSuffixes=createHashMap;
 BAR_fnc_validShot = {
     params ["_r"];
@@ -36,15 +39,15 @@ BAR_fnc_queueRows = {
     }; _ok
 };
 BAR_fnc_queue = {[_this] call BAR_fnc_queueRows;};
-call compile preprocessFileLineNumbers "bellum\delivery.sqf";
-call compile preprocessFileLineNumbers "bellum\replay-capture.sqf";
+call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\delivery.sqf");
+call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\replay-capture.sqf");
 if (isServer) then {
-    call compile preprocessFileLineNumbers "bellum\wire.sqf";
-    BAR_startTime = serverTime; publicVariable "BAR_startTime";
+    call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\wire.sqf");
+    BAR_startTime = serverTime; if (!BAR_serverOnly) then {publicVariable "BAR_startTime";};
     BAR_queue = []; BAR_dropped = 0; BAR_seq = 0; BAR_seqHigh = 0; BAR_seqLow = 0; BAR_payloadBytes = 0; BAR_running = true;
     BAR_ownerRates = createHashMap; BAR_lossReasons=createHashMap;
-    call compile preprocessFileLineNumbers "bellum\state-admission.sqf";
-    call compile preprocessFileLineNumbers "bellum\native-log.sqf";
+    call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\state-admission.sqf");
+    call compile preprocessFileLineNumbers (BAR_scriptRoot + "bellum\native-log.sqf");
     BAR_fnc_emit = {
         // All strings except the fixed record tag are numeric code arrays.
         // Limit payload size below RPT truncation limits; packer checks sequence gaps.
@@ -103,6 +106,7 @@ if (isServer) then {
         _success
     };
     BAR_fnc_receive = {
+        if (BAR_serverOnly && {isRemoteExecuted}) exitWith {};
         private _remote=isRemoteExecuted; private _remoteOwner=remoteExecutedOwner; private _sender=if (_remote) then {_remoteOwner} else {clientOwner};
         if (missionNamespace getVariable ["BAR_deliveryTestAudit",false] && {isNil "BAR_entryLogged"}) then {BAR_entryLogged=true; diag_log format ["BELLUM_ENTRY78|remote=%1|owner=%2|sender=%3",_remote,_remoteOwner,_sender];};
         if (!isServer || {!BAR_running}) exitWith {};
@@ -318,8 +322,8 @@ if (isServer) then {
             };
         };
     };
-    [] execVM "bellum\server.sqf";
-    if (BAR_recordReplayState) then {[] execVM "bellum\replay-server.sqf";};
+    [] execVM (BAR_scriptRoot + "bellum\server.sqf");
+    if (BAR_recordReplayState) then {[] execVM (BAR_scriptRoot + "bellum\replay-server.sqf");};
     if (BAR_browserExport && {BAR_mapReference isEqualType "" && {count BAR_mapReference == 64}}) then {
         ["mapRef", toArray (toLower BAR_mapReference)] call BAR_fnc_emit;
     };
@@ -327,12 +331,12 @@ if (isServer) then {
     BAR_surveyFastUntil = BAR_surveyStarted + BAR_surveyFastSeconds;
     // Full throttle persists until completion. Timed background mode remains optional.
     BAR_fnc_surveyPause = { if (canSuspend && {!BAR_surveyFullThrottle} && {diag_tickTime >= BAR_surveyFastUntil}) then { sleep 0.02; }; };
-    if (BAR_recordTerrain) then { [] execVM "bellum\terrain.sqf"; };
-    if (BAR_recordTerrain && {BAR_recordScenery}) then { [] execVM "bellum\scenery.sqf"; };
+    if (BAR_recordTerrain) then { [] execVM (BAR_scriptRoot + "bellum\terrain.sqf"); };
+    if (BAR_recordTerrain && {BAR_recordScenery}) then { [] execVM (BAR_scriptRoot + "bellum\scenery.sqf"); };
 };
 [] spawn {
     waitUntil { sleep 0.1; !isNil "BAR_startTime" };
-    [] execVM "bellum\local.sqf";
+    [] execVM (BAR_scriptRoot + "bellum\local.sqf");
 };
 
-if (hasInterface) then {[] execVM "bellum\status.sqf";};
+if (hasInterface) then {[] execVM (BAR_scriptRoot + "bellum\status.sqf");};

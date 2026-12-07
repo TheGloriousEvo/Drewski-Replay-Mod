@@ -81,7 +81,7 @@ internal sealed class Studio : Window {
         string game=Paths.Game();
         fields["game"]=game; fields["mission"]=""; fields["input"]=""; fields["round"]="";
         fields["bank"]=""; fields["finished"]=""; fields["custom"]=Path.Combine(Paths.Documents,"Drewski Replays");
-        fields["server"]=game; fields["packDest"]=game.Length>0 ? Path.Combine(game,"MPMissions") : fields["custom"];
+        fields["server"]=game; fields["recorderModDest"]=fields["custom"]; fields["packDest"]=game.Length>0 ? Path.Combine(game,"MPMissions") : fields["custom"];
         destination=game.Length>0 ? 1 : 0;
         shell.Background=CanvasColor; SetLayout(); Page(0);
         drain.Interval=TimeSpan.FromMilliseconds(150); drain.Tick+=delegate { FlushLog(); }; drain.Start();
@@ -167,9 +167,21 @@ internal sealed class Studio : Window {
     string Mission(){var p=fields["mission"];if(File.Exists(p)&&Path.GetFileName(p).Equals("mission.sqm",StringComparison.OrdinalIgnoreCase))return Path.GetDirectoryName(Path.GetFullPath(p));
         if(!Directory.Exists(p)||!File.Exists(Path.Combine(p,"mission.sqm")))throw new IOException("Choose mission.sqm inside the editable mission folder.");return Path.GetFullPath(p);}
     void Recorder(){
-        Header("Mission recorder","Add recording to an editable Arma 3 mission.");
+        Header("Mission recorder","Set up automatic recording on an Arma 3 server.");
+        Label("Dedicated server addon");
+        Note("Build the recorder, then copy @DrewskiReplayRecorder to the server and add -serverMod=@DrewskiReplayRecorder to its launch options. Run your existing mission PBOs.");
+        Space(page,9);
+        Entry("recorderModDest","Recorder addon destination",null,true);
+        Buttons(JobButton("Build server addon",delegate{
+            string d=FolderValue("recorderModDest");
+            StartNode("Building server recorder",d,"Server recorder built.",@"recorder\build-recorder.cjs",d);
+        },true),Btn("Open addon folder",delegate{OpenFolder(Path.Combine(FolderValue("recorderModDest"),"@DrewskiReplayRecorder"));}));
+        Rule();
+        Label("Recorder embedded in a mission");
+        Note("Use this for Eden, hosted multiplayer, or owner-local capture on every machine.");
+        Space(page,9);
         Entry("mission","Mission source","Eden mission (mission.sqm)|mission.sqm",false,"In Eden, use Scenario → Open Scenario Folder. You can also drop that folder here.");
-        Buttons(JobButton("Install recorder",delegate{StartPs("Installing recorder", @"recorder\Install-Recorder.ps1",null,"Recorder installed. Export the mission below to use it on a server.","-MissionPath",Mission());},true),
+        Buttons(JobButton("Install recorder",delegate{StartPs("Installing recorder", @"recorder\Install-Recorder.ps1",null,"Recorder installed. Export the mission below to use it on a server.","-MissionPath",Mission());}),
                 JobButton("Check mission",delegate{StartPs("Checking mission",@"recorder\Install-Recorder.ps1",null,"Mission check finished. Open the log for details.","-MissionPath",Mission(),"-CheckOnly");}));
         Rule();
         Label("Server deployment");Note("Install the recorder and build the server PBO in one step. Choose MPMissions on the server, or a local folder for upload.");Space(page,9);
@@ -230,10 +242,10 @@ internal sealed class Studio : Window {
         Header("Help & guides","Choose the stage you’re working on.");var labels=new[]{"Record a mission","Convert a log","Watch a replay","Troubleshooting"};var bs=new List<Button>();
         for(int i=0;i<labels.Length;i++){int n=i;var b=Btn(labels[n],delegate{guideTopic=n;Page(3);});SelectStyle(b,i==guideTopic);bs.Add(b);}Buttons(bs.ToArray());Rule();
         string[][] steps={
-          new[]{"Open the editable mission","In Eden, use Scenario → Open Scenario Folder. In Mission recorder, browse to mission.sqm and choose Install recorder. The installer reports its backup location.","Deploy to the server","Install and export PBO writes a multiplayer mission with the recorder included. Place it in the server’s MPMissions folder and select it for the next round. For singleplayer, start the edited mission in Eden.","Keep the recording","Keep the complete host or dedicated-server RPT after the round. A dedicated server’s -profiles option controls where its logs are written. A server started with -noLogs cannot produce an RPT recording."},
+          new[]{"Install once on a dedicated server","In Mission recorder, choose Build server addon. Copy @DrewskiReplayRecorder to the Arma 3 server folder, add -serverMod=@DrewskiReplayRecorder, then restart the server and select your usual mission.","Record in Eden or hosted multiplayer","Browse to the editable mission.sqm and choose Install recorder. For a packed multiplayer mission with owner-local capture, use Install and export PBO.","Keep the recording","Keep the complete host or dedicated-server RPT after the round. A dedicated server’s -profiles option controls where its logs are written. A server started with -noLogs cannot produce an RPT recording."},
           new[]{"Choose the source","Open Replay converter and select the recording. A server RPT can contain more than one round. All rounds are selected by default.","Choose where to put it","Singleplayer uses the game’s Missions folder. Multiplayer uses MPMissions. Custom folder works for sharing, mapped drives and servers using -mpmissions.","Convert","Choose Convert and export. Keep the toolkit open until it finishes. Read the log for per-round results. Send the completed mission.Terrain.pbo with the original mod preset."},
           new[]{"Load the right mods","Enable @DrewskiReplayMod once in Arma 3 Launcher. Use the same terrain, units, weapons and animation mods as the recording. A recording made in vanilla still uses the replay mod for playback.","Install the mission","Open Viewer setup, select the finished PBO, choose Singleplayer, then Install replay. Launch Arma and open Singleplayer → Scenarios.","Watch on a dedicated server","The current replay mission has one spectator slot. Enable the same mods on the host and client, install the public key on the server, and select the replay from MPMissions."},
-          new[]{"No recordings found","Select the RPT from the machine hosting the mission. Check that the deployed mission includes the recorder and that log output is enabled. An ordinary game RPT has no replay samples.","Mission needs DRPortableDirect","Enable the included viewer on the client and host, then restart Arma. Check the original terrain and gameplay preset if other addon names appear.","Install refused or access denied","Use the editable source for recorder installation. If a destination file already exists with different contents, choose a new output directory or move your old copy. A writable custom export folder works when the game installation is protected."}};
+          new[]{"No recordings found","Select the RPT from the machine hosting the mission. Check the dedicated server’s -serverMod list or the embedded mission installer, and confirm log output is enabled. An ordinary game RPT has no replay samples.","Mission needs DRPortableDirect","Enable the included viewer on the client and host, then restart Arma. Check the original terrain and gameplay preset if other addon names appear.","Install refused or access denied","Use the editable source for recorder installation. If a destination file already exists with different contents, choose a new output directory or move your old copy. A writable custom export folder works when the game installation is protected."}};
         string[] t=steps[guideTopic];for(int i=0;i<t.Length;i+=2){Label(t[i]);page.Children.Add(Text(t[i+1],14,Muted));Space(page,16);}
     }
     void SetLog(bool value){showLog=value;log.Visibility=value?Visibility.Visible:Visibility.Collapsed;toggleLog.Content=value?"Hide log":"Show log";if(value)log.ScrollToEnd();}

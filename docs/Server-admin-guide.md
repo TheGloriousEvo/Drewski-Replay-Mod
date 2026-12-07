@@ -1,6 +1,6 @@
 # Record a clan operation and share the replay
 
-**Server admins:** Use the Windows toolkit to prepare the mission before the operation and convert the server log afterward. The mission you upload to the server contains the recorder.
+**Server admins:** Install the recorder addon once on your dedicated server, run your usual missions, and convert the server log afterward.
 
 **Clan members:** If someone sent you a finished replay, skip to [Watch a replay on your own PC](#watch-a-replay-on-your-own-pc). You can watch with Arma 3, the shared viewer mod and the mods from the match. Only the admin needs the Windows toolkit.
 
@@ -9,9 +9,11 @@
 **Set up the clan mod preset once.** A *mod preset* is the list of mods Arma 3 Launcher enables together. Subscribe to [Drewski Replay Mod on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3850818884), enable it alongside the usual operation mods, and save the mod preset. Use the preset export option to share its HTML file with the clan. Members can then select the same mod preset for the match and the replay. The viewer supplies playback animations, even when the original mission used only vanilla Arma 3.
 
 1. **Get the toolkit.** [Download the Windows toolkit ZIP](https://github.com/businessdrewski-hash/Drewski-Replay-Mod/releases/latest/download/Drewski-Replay-Tools-Windows-x64.zip). In File Explorer, right-click the downloaded ZIP, choose **Extract All**, then open **Drewski Replay Tools.exe** in the extracted folder. The converter needs access to an installed Arma 3 game folder for its animation files.
-2. **Find the editable mission.** Open it in Arma 3’s Eden Editor and choose **Scenario → Open Scenario Folder**. The file you need is `mission.sqm`. Eden missions usually live under `Documents\Arma 3\missions` or `Documents\Arma 3 - Other Profiles\<profile>\missions`. If you only have a packed mission (`.pbo`), ask the mission maker for the editable folder.
-3. **Build the mission your clan will play.** In the toolkit, open **Mission recorder**, select `mission.sqm`, and click **Check mission**. Under **Server deployment**, choose a folder for **Mission PBO destination**, then click **Install and export PBO**. Click **Open folder** to find the file to upload. A PBO is Arma’s packed mission file. The toolkit backs up edited files beside the original mission folder.
-4. **Run that PBO on the server.** Upload it to **MPMissions** in the server’s Arma installation. If you rent a server, use your host’s file manager. If the server checks mod signatures, copy the public `.bikey` file from `@DrewskiReplayMod\keys` into the server’s `keys` folder before players join. Select the uploaded mission and launch it with your usual server mods. Leave logging enabled (remove `-noLogs` from the server launch options if present). Recording starts automatically. By default, players briefly see **Recording enabled** near the top left. Try a short round before your first event, end it normally, and follow the steps below.
+2. **Build the addon.** In the toolkit’s **Mission recorder** page, choose a **Recorder addon destination** and click **Build server addon**. Open the addon folder and upload the whole `@DrewskiReplayRecorder` folder to the server’s Arma 3 installation. On rented servers, use the host’s file manager.
+3. **Enable it on the server.** Add `-serverMod=@DrewskiReplayRecorder` to the server launch options. If you already have a `-serverMod` list, append `@DrewskiReplayRecorder` to that list with a semicolon. Keep RPT logging enabled by removing `-noLogs` if present. Restart the server. Players and headless clients can join with their usual mods. [Arma 3 startup parameters](https://community.bistudio.com/wiki/Arma_3%3A_Startup_Parameters#serverMod)
+4. **Run your usual mission.** The recorder starts automatically and writes `DREWSKI_SERVER_RECORDER` to the server RPT. Missions that already contain `bellum\init.sqf` continue to use their embedded recorder. Generated replay missions are skipped. Try a short round and end it normally before converting the log.
+
+The server addon samples movement and state visible to the server. Use the [embedded recorder](Using%20the%20toolkit.md#embed-the-recorder-in-a-mission) for Eden, hosted multiplayer, or details available only on the owning machine, such as a remote player’s shot and projectile trace.
 
 ## After the operation
 
@@ -33,7 +35,7 @@
 
 | Symptom | First thing to check |
 | --- | --- |
-| Converter finds no recording | Did the host run the newly exported mission, and did you select the host’s RPT from that session? |
+| Converter finds no recording | Check that the server loaded the addon with `-serverMod` and that you selected its RPT from that session. |
 | Missing `DRPortableDirect` | Enable Drewski Replay Mod in the Launcher and restart Arma. |
 | Missing map, vehicles or equipment | Select the original match’s mod preset and let Steam finish downloading its mods. |
 | Replay missing from Scenarios | Check that the PBO is directly in the game’s **Missions** folder and still has its original filename. |

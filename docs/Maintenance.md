@@ -5,7 +5,8 @@
 ```text
 Desktop app  app/ReplayTools.cs
   Mission recorder
-    recorder/Install-Recorder.ps1    check and install capture scripts
+    recorder/build-recorder.cjs      build the dedicated server addon
+    recorder/Install-Recorder.ps1    check and install embedded capture scripts
     scripts/mission-files.cjs       package the editable mission for hosting
   Replay converter
     producer/Convert-Replay.ps1     select input, rounds and output
@@ -24,6 +25,7 @@ Desktop app  app/ReplayTools.cs
 | Change | Start here | Check afterwards |
 | --- | --- | --- |
 | Desktop menus or help | `app/ReplayTools.cs` and `app/Theme.xaml` | Desktop workflow, including from an extracted ZIP |
+| Dedicated server addon | `recorder/addon-source/` and `recorder/build-recorder.cjs` | Addon build and dedicated capture checks |
 | Mission installation or remote execution | `recorder/Install-Recorder.ps1` and `recorder/MissionConfig.ps1` | Installer, reinstall and backup tests |
 | Recorded entity fields | `recorder/payload/bellum/replay-capture.sqf`, `local.sqf` and `vehicle-capture.sqf` | Capture on the owning machine and decode the resulting RPT |
 | Server acceptance and output | `BAR_fnc_receive` and `BAR_fnc_emit` in `recorder/payload/bellum/init.sqf`, plus `delivery.sqf` and `wire.sqf` | Converter round trip, packet gaps and round boundaries |
@@ -39,7 +41,8 @@ The in-game menus are embedded in each exported mission. Convert a new replay to
 
 1. Run `.\Build.ps1` in Windows PowerShell to compile the WPF executable with the .NET Framework compiler.
 2. Use `.\scripts\Prepare-Runtime.ps1 -NodeArchive <upstream-zip>` to stage the pinned Windows x64 Node runtime. Supply `-LegacyArchiveReader <reader-exe>` to include the supported BRL reader. The script validates the input digests.
-3. To build the viewer payload, run `node viewer/build-viewer.cjs "<Arma 3 installation>" "<new output folder>"`. For a signed distribution, stage matching signed PBOs and their public key under `viewer/@DrewskiReplayMod`. The server installer checks `scripts/viewer-hashes.json` against that directory. Keep private keys outside the checkout.
-4. Run the [validation checks](../validation/README.md). Create a Windows ZIP with `.\scripts\Package-Windows.ps1 -DestinationZip <new-zip-outside-checkout>`. The packager verifies every archived file against its staged source.
+3. To build the standalone recorder release, run `node recorder/build-recorder.cjs`. The addon is staged in the Git-ignored `recorder/@DrewskiReplayRecorder` folder. Copy that entire folder to the dedicated server. The build reuses the mission recorder’s SQF payload and needs no installed game files.
+4. To build the viewer payload, run `node viewer/build-viewer.cjs "<Arma 3 installation>" "<new output folder>"`. For a signed distribution, stage matching signed PBOs and their public key under `viewer/@DrewskiReplayMod`. The server installer checks `scripts/viewer-hashes.json` against that directory. Keep private keys outside the checkout.
+5. Run the [validation checks](../validation/README.md). Create a Windows ZIP with `.\scripts\Package-Windows.ps1 -DestinationZip <new-zip-outside-checkout>`. The packager verifies every archived file against its staged source.
 
 The Windows ZIP places the executable and start guide at its root. **viewer** contains the launcher mod, **docs** contains user instructions and notices, and **Support** holds the producer, recorder, scripts and Node runtime. The source tree keeps these components at the root for editing.
