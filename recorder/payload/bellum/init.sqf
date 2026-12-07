@@ -224,6 +224,100 @@ if (isServer) then {
             diag_log format ["DREWSKI_HIDDEN_TERRAIN|captured=%1|failed=%2|complete=%3|tiles=%4/%5|elapsedSeconds=%6",_count,_failed,_tilesDone == _side*_side,_tilesDone,_side*_side,(diag_tickTime - _started) toFixed 2];
         };
     };
+    // Keep discovery off the frame path. Only materialize channels with a non-default value.
+    if (missionNamespace getVariable ["BAR_recordBuildingStates",true]) then {
+        BAR_doorsPlaced=[]; BAR_doorsNearby=[]; BAR_doorsHot=[];
+        BAR_doorsIndex=[0,0,0]; BAR_doorsNextId=0;
+        BAR_fnc_checkDoors={
+            params ["_entry","_ms","_hot"];
+            _entry params ["_o","_terrain","_names","_last","_id","_previous","_until"];
+            if (isNull _o || {isObjectHidden _o}) exitWith {};
+            if (!_hot && {_until>_ms}) exitWith {};
+            {
+                private _value=_o animationPhase _x;
+                private _old=_last select _forEachIndex;
+                if (abs (_value-_old)>=0.005) then {
+                    if (_id<0) then {
+                        _id=BAR_doorsNextId;
+                        if (["buildingDef",_id,_terrain,toArray ((getModelInfo _o) select 1),getPosWorld _o] call BAR_fnc_emit) then {
+                            _entry set [4,_id]; BAR_doorsNextId=_id+1;
+                        } else {_id=-1};
+                    };
+                    if (_id>=0) then {
+                        private _started=_entry select 7;
+                        private _first=!(_started select _forEachIndex);
+                        if (_first && {_previous>=0}) then {
+                            ["buildingState",_previous,_id,toArray _x,0] call BAR_fnc_emit;
+                        };
+                        private _phase=round (_value*1000)/1000;
+                        if (["buildingState",_ms,_id,toArray _x,_phase] call BAR_fnc_emit) then {
+                            _last set [_forEachIndex,_phase]; _started set [_forEachIndex,true];
+                            if (!_hot && {_until<=_ms}) then {BAR_doorsHot pushBack _entry};
+                            _until=_ms+12000; _entry set [6,_until];
+                        };
+                    };
+                };
+            } forEach _names;
+            _entry set [5,_ms];
+        };
+        BAR_doorsEH=addMissionEventHandler ["EachFrame",{
+            if (!BAR_running || {missionNamespace getVariable ["BAR_sessionEnded",false]}) exitWith {};
+            private _ms=call BAR_fnc_ms;
+            private _budget=diag_tickTime+0.0015;
+            {
+                private _list=_x; private _lane=_forEachIndex;
+                private _n=count _list;
+                private _i=(BAR_doorsIndex select _lane) min (_n-1);
+                if (_n>0) then {
+                    for "_k" from 1 to (_n min ([48,75,70] select _lane)) do {
+                        private _item=_list select _i;
+                        if (_lane==0 && {(_item select 6)<=_ms}) then {_list deleteAt _i;_n=_n-1} else {
+                            [_item,_ms,_lane==0] call BAR_fnc_checkDoors; _i=_i+1;
+                        };
+                        if (_i>=_n) then {_i=0};
+                        if (_n==0 || {_k mod 8==0 && {diag_tickTime>_budget}}) exitWith {};
+                    };
+                    BAR_doorsIndex set [_lane,_i];
+                };
+            } forEach [BAR_doorsHot,BAR_doorsPlaced,BAR_doorsNearby];
+        }];
+        BAR_doorsWorker=[] spawn {
+            private _seen=createHashMap; private _models=createHashMap;
+            private _register={
+                params ["_o","_terrain","_list"];
+                if (isNull _o || {isSimpleObject _o} || {isObjectHidden _o}) exitWith {};
+                private _model=(getModelInfo _o) param [1,""];
+                if (_model=="" || {count _model>256}) exitWith {};
+                private _names=_models get _model;
+                if (isNil "_names") then {
+                    _names=(animationNames _o) select {private _n=toLower _x; (["door","gate","shutter","hatch"] findIf {_n find _x>=0})>=0};
+                    _models set [_model,_names];
+                };
+                if (count _names==0) exitWith {};
+                private _key=str [_terrain,_model,getPosWorld _o];
+                private _entry=_seen get _key;
+                if (isNil "_entry") then {
+                    _entry=[_o,_terrain,_names,_names apply {0},-1,-1,-1,_names apply {false}];
+                    _seen set [_key,_entry];
+                };
+                _list pushBack _entry;
+            };
+            {if (!(_x isKindOf "AllVehicles")) then {[_x,false,BAR_doorsPlaced] call _register}} forEach (allMissionObjects "All");
+            while {BAR_running} do {
+                private _tiles=createHashMap; private _active=[]; private _dedup=createHashMap;
+                {private _pos=getPosWorld _x;_tiles set [str [floor ((_pos select 0)/125),floor ((_pos select 1)/125)],_pos]} forEach allUnits;
+                {
+                    {
+                        private _key=str _x;
+                        if !(_key in _dedup) then {_dedup set [_key,true];[_x,true,_active] call _register};
+                    } forEach (nearestTerrainObjects [_y,["HOUSE","BUILDING","WALL","FENCE"],200,false,true]);
+                    sleep 0.001;
+                } forEach _tiles;
+                BAR_doorsNearby=_active;
+                sleep 2;
+            };
+        };
+    };
     [] execVM "bellum\server.sqf";
     if (BAR_recordReplayState) then {[] execVM "bellum\replay-server.sqf";};
     if (BAR_browserExport && {BAR_mapReference isEqualType "" && {count BAR_mapReference == 64}}) then {

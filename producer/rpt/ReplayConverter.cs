@@ -11,6 +11,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Linq;
 using System.Web.Script.Serialization;
 namespace Bellum {
 public sealed class ReplayConverter {
@@ -25,8 +26,31 @@ public sealed class ReplayConverter {
     private long malformed;
     private int serial, outputs;
     public int RequestedSession;
+    public bool RecoverDamagedRows;
+    public sealed class Damage {
+        public long Count;
+        public int? FirstMs, LastMs;
+        public readonly SortedSet<int> Actors=new SortedSet<int>();
+        public bool MoreActors;
+        public void Note(object[] row){
+            Count++;
+            if(row.Length<2 || !(row[0] is string))return;
+            string tag=(string)row[0];
+            if(tag=="buildingDef" || tag=="missionObject" || tag=="session")return;
+            if(row[1] is int && (int)row[1]>=0){
+                int t=(int)row[1];
+                if(!FirstMs.HasValue || FirstMs>t)FirstMs=t;
+                if(!LastMs.HasValue || LastMs<t)LastMs=t;
+            }
+            if(row.Length<3 || !(row[2] is int) || (int)row[2]<0 ||
+               !new[]{"rd","rm","rs","rr","p","entity","gone","killed","v"}.Contains(tag))return;
+            int id=(int)row[2];
+            if(Actors.Count<64)Actors.Add(id);else if(!Actors.Contains(id))MoreActors=true;
+        }
+    }
     private sealed class Session {
         public string File, Partial;
+        public readonly Damage DamageRows=new Damage();
         public long Last, Gaps, Conflicts, Records, Dropped, BadStart, PrecisionPackets;
         public double LastLow, LastHigh;
         public int HeightCount;
@@ -121,6 +145,7 @@ public sealed class ReplayConverter {
         if(current==null)return;
         long ownerDropped=0;foreach(long n in current.OwnerLoss.Values)ownerDropped+=n;
         Write(new object[]{"quality",new Dictionary<string,object>{
+            {"decoderDamage",current.DamageRows},{"partial",malformed>current.BadStart},
             {"complete",complete},{"sequenceGaps",current.Gaps},{"malformed",malformed-current.BadStart},
             {"sequenceConflicts",current.Conflicts},{"sequencePrecisionPackets",current.PrecisionPackets},{"serverDropped",current.Dropped},{"ownerDropped",ownerDropped},
             {"records",current.Records},{"terrainComplete",current.TerrainDone && current.HeightCount>0 && current.Heights.Count==current.HeightCount}}});
@@ -176,30 +201,42 @@ public sealed class ReplayConverter {
             string tag=Key(r[0]);
             if(tag=="session"){Open(r,seq,output);continue;}
             if(current==null)continue;
-            r=current.Wire.Decode(r,seq.ToString(CultureInfo.InvariantCulture)+":"+rowIndex.ToString(CultureInfo.InvariantCulture));
-            tag=Key(r[0]);
-            if(tag=="entity"){r[5]=Text(r[5]);r[6]=Text(r[6]);}
-            else if(tag=="missionObject"){if(r.Length!=8){malformed++;continue;}r[1]=Text(r[1]);r[2]=Text(r[2]);}
-            else if(tag=="p"){
-                bool valid=r.Length==10;for(int i=1;valid && i<r.Length;i++)valid=Finite(r[i]);
-                if(!valid){malformed++;continue;}
-                string id=Key(r[2]);object[] previous;
-                current.Positions.TryGetValue(id,out previous);current.Positions[id]=(object[])r.Clone();
-                if(previous!=null && Num(r[1])>=Num(previous[1]) && Math.Floor(Num(r[1])/30000)==Math.Floor(Num(previous[1])/30000)){
-                    Write(new object[]{"d",r[2],Num(r[1])-Num(previous[1]),Num(r[3])-Num(previous[3]),Num(r[4])-Num(previous[4]),Num(r[5])-Num(previous[5]),Num(r[6])-Num(previous[6]),r[7],r[8],r[9]});continue;
+            // Recovery applies to individual rows only. Session headers stay strict.
+                try
+                {
+                    r=current.Wire.Decode(r,seq.ToString(CultureInfo.InvariantCulture)+":"+rowIndex.ToString(CultureInfo.InvariantCulture));
+                    tag=Key(r[0]);
+                    if(tag=="entity"){r[5]=Text(r[5]);r[6]=Text(r[6]);}
+                    else if(tag=="buildingDef" || tag=="buildingState"){if(r.Length!=5){current.DamageRows.Note(r);malformed++;continue;}r[3]=Text(r[3]);}
+                    else if(tag=="missionObject"){if(r.Length!=8){current.DamageRows.Note(r);malformed++;continue;}r[1]=Text(r[1]);r[2]=Text(r[2]);}
+                    else if(tag=="p"){
+                        bool valid=r.Length==10;for(int i=1;valid && i<r.Length;i++)valid=Finite(r[i]);
+                        if(!valid){current.DamageRows.Note(r);malformed++;continue;}
+                        string id=Key(r[2]);object[] previous;
+                        current.Positions.TryGetValue(id,out previous);current.Positions[id]=(object[])r.Clone();
+                        if(previous!=null && Num(r[1])>=Num(previous[1]) && Math.Floor(Num(r[1])/30000)==Math.Floor(Num(previous[1])/30000)){
+                            Write(new object[]{"d",r[2],Num(r[1])-Num(previous[1]),Num(r[3])-Num(previous[3]),Num(r[4])-Num(previous[4]),Num(r[5])-Num(previous[5]),Num(r[6])-Num(previous[6]),r[7],r[8],r[9]});continue;
+                        }
+                    }else if(tag=="stats")current.Dropped=Math.Max(current.Dropped,Int(r[2]));
+                    else if(tag=="ownerLoss"){
+                        string id=Key(r[2]);long old;current.OwnerLoss.TryGetValue(id,out old);current.OwnerLoss[id]=Math.Max(old,Int(r[3]));
+                    }else if(tag=="terrain"){
+                        long resolution=Int(r[1]);current.HeightCount=resolution>=2 && resolution<=1025?(int)(resolution*resolution):0;
+                        current.Heights.Clear();current.TerrainDone=false;
+                    }else if(tag=="height" && r[2] is object[]){
+                        var a=(object[])r[2];long offset=Int(r[1]);
+                        for(int i=0;i<a.Length;i++){long index=offset+i;if(index>=0 && index<current.HeightCount && Finite(a[i]))current.Heights.Add((int)index);}
+                    }else if(tag=="terrainEnd")current.TerrainDone=true;
+                    else if(tag=="end"){current.Dropped=Math.Max(current.Dropped,Int(r[2]));Write(r);Close(true);continue;}
+                    Write(r);
                 }
-            }else if(tag=="stats")current.Dropped=Math.Max(current.Dropped,Int(r[2]));
-            else if(tag=="ownerLoss"){
-                string id=Key(r[2]);long old;current.OwnerLoss.TryGetValue(id,out old);current.OwnerLoss[id]=Math.Max(old,Int(r[3]));
-            }else if(tag=="terrain"){
-                long resolution=Int(r[1]);current.HeightCount=resolution>=2 && resolution<=1025?(int)(resolution*resolution):0;
-                current.Heights.Clear();current.TerrainDone=false;
-            }else if(tag=="height" && r[2] is object[]){
-                var a=(object[])r[2];long offset=Int(r[1]);
-                for(int i=0;i<a.Length;i++){long index=offset+i;if(index>=0 && index<current.HeightCount && Finite(a[i]))current.Heights.Add((int)index);}
-            }else if(tag=="terrainEnd")current.TerrainDone=true;
-            else if(tag=="end"){current.Dropped=Math.Max(current.Dropped,Int(r[2]));Write(r);Close(true);continue;}
-            Write(r);
+                catch(Exception ex){
+                    if(!RecoverDamagedRows || !(ex is FormatException || ex is InvalidCastException ||
+                       ex is IndexOutOfRangeException || ex is OverflowException || ex is ArgumentException) ||
+                       current==null || ex.Message.IndexOf("limit",StringComparison.OrdinalIgnoreCase)>=0 ||
+                       ex.Message.IndexOf("conflict",StringComparison.OrdinalIgnoreCase)>=0)throw;
+                    current.DamageRows.Note(r);malformed++;
+                }
         }
     }
     private void Run(string input,string output){

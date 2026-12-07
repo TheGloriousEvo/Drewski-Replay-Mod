@@ -21,10 +21,17 @@ BAR_fnc_observeVehicleDamage = {
             [-1,-1,1000]+_dir+[1000,1000]+((getPosWorld _vehicle) apply {round (_x*100)})+
             [round (_vehicle getSoundController "rpm"),round ((_vehicle getSoundController "thrust")*1000)];
         private _visual=[_vehicle] call BAR_fnc_richVisual; _visual set [0,false];
-        private _rows=[_row];
-        _rows append ([_t,_id,0,_visual] call BAR_fnc_richFragments);
-        _rows append ([_t,_id,2,getAllHitPointsDamage _vehicle] call BAR_fnc_richFragments);
-        [_vehicle,_rows] call BAR_fnc_richPush;
+        private _appearance=[_t,_id,0,_visual] call BAR_fnc_richFragments;
+        private _damage=[_t,_id,2,getAllHitPointsDamage _vehicle] call BAR_fnc_richFragments;
+        // A remote state envelope must contain exactly one complete revision.
+        // Keep one timestamp, ordered delivery and the existing per-envelope retry path.
+        if (isServer) then {
+            [_vehicle,[_row]+_appearance+_damage] call BAR_fnc_richPush;
+        } else {
+            {
+                if (_x isNotEqualTo []) then {[_vehicle,_x] call BAR_fnc_richPush};
+            } forEach [[_row],_appearance,_damage];
+        };
         _vehicle setVariable ["BAR_damageDirty",true];
     }];
 };

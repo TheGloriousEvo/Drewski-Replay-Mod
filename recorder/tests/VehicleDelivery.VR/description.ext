@@ -1,0 +1,4 @@
+disabledAI=0; respawn=3; class CfgRemoteExec {class Functions {mode=1; jip=0;
+        class BAR_fnc_receive { allowedTargets = 2; jip = 0; };
+        class BAR_fnc_deliveryAck { allowedTargets = 1; jip = 0; };
+};};

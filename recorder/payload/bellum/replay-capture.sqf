@@ -335,12 +335,15 @@ BAR_fnc_captureActor={
         BAR_captureMaxMS=BAR_captureMaxMS max _ms;
     }];
     while {BAR_accepting} do {
+        private _revision=missionNamespace getVariable ["BAR_registryRevision",0];
         private _found=entities [["CAManBase", "LandVehicle", "Air", "Ship"], [], true, false];
         private _seen=createHashMap;
         _found=_found select {!isNull _x && {local _x} && {(_x getVariable ["BAR_id",-1])>=0}};
         {_seen set [_x getVariable ["BAR_id",-1],true];} forEach _found;
         // Publish registry and retire caches atomically relative to the frame callback.
         isNil {
+            // Keep any handoff received while this scheduled scan was suspended.
+            if (_revision!=(missionNamespace getVariable ["BAR_registryRevision",0])) exitWith {};
             {if !(_seen getOrDefault [_x,false]) then {BAR_captureCache deleteAt _x; BAR_captureDue deleteAt _x;};} forEach keys BAR_captureCache;
             BAR_captureObjects=_found;
         };

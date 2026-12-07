@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [ValidateRange(0,65535)][int]$Session = 0,
     [string]$GameDirectory,
+    [switch]$RecoverDamagedRows,
     [string]$BankDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -96,6 +97,7 @@ try {
     } else {
         $decoded = Join-Path $job 'decoded'
         $decoder = New-Object Bellum.ReplayConverter
+        $decoder.RecoverDamagedRows = [bool]$RecoverDamagedRows
         $decoder.RequestedSession = $Session
         $decoder.Start($inputRecording,$decoded)
         try { Wait-Conversion $decoder 'Reading server log' } finally { $decoder.Cancel() }
@@ -115,6 +117,7 @@ try {
         Write-Host "Exporting round $($round.Number)"
         $stage = Join-Path $job ('session-' + $round.Number)
         $exporter = New-Object Bellum.MissionExporter
+        $exporter.RecoverDamagedRows = [bool]$RecoverDamagedRows
         $exporter.Start($round.File,$stage,'')
         Wait-Conversion $exporter 'Building timeline'
         & $node (Join-Path $PSScriptRoot 'export.cjs') $exporter.Result $round.File $destination $stage $round.Number $game

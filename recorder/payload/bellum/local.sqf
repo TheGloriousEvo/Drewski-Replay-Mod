@@ -181,6 +181,23 @@ addMissionEventHandler ["EachFrame", {
 BAR_fnc_hook = {
     if (!(_this getVariable ["BAR_hooked", false]) && {_this isKindOf "CAManBase" || {_this isKindOf "LandVehicle"} || {_this isKindOf "Air"} || {_this isKindOf "Ship"}}) then {
         _this setVariable ["BAR_hooked", true];
+        // A transfer can occur just after the periodic registry scan.
+        // Register the new owner immediately, but leave sampling to the normal clock.
+        if (BAR_recordReplayState) then {
+            _this addEventHandler ["Local", {
+                params ["_unit","_mine"];
+                if (isNil "BAR_captureObjects" || {!BAR_accepting}) exitWith {};
+                private _id=_unit getVariable ["BAR_id",-1];
+                if (_id>=0) then {
+                    BAR_captureDue deleteAt _id;
+                    BAR_captureCache deleteAt _id;
+                };
+                if (_mine) then {
+                    BAR_captureObjects pushBackUnique _unit;
+                    BAR_registryRevision=(missionNamespace getVariable ["BAR_registryRevision",0])+1;
+                };
+            }];
+        };
         if (BAR_recordShots) then {
             _this addEventHandler [if (_this isKindOf "CAManBase") then {"FiredMan"} else {"Fired"}, { _this call BAR_fnc_fired; }];
         };
@@ -189,6 +206,27 @@ BAR_fnc_hook = {
 // Attach on every machine, execute only at the owner: ownership can migrate without re-hooking.
 // EntityCreated passes the created object directly (not an argument array).
 addMissionEventHandler ["EntityCreated", { _this call BAR_fnc_hook; }];
+
+// Pair ACE's preparation and release callbacks once on the owning machine.
+if (BAR_recordShots && {!isNil "CBA_fnc_addEventHandler"}) then {
+    ["ace_advanced_throwing_throwFiredXEH", {
+        if (count _this<7) exitWith {};
+        private _obj=_this select 6;
+        if (_obj isEqualType objNull && {!isNull _obj} && {(_this select 0) isEqualType objNull} && {local (_this select 0)}) then {
+            _obj setVariable ["BAR_throwArgs",+_this];
+        };
+    }] call CBA_fnc_addEventHandler;
+    ["ace_throwableThrown", {
+        params [["_unit",objNull,[objNull]],["_obj",objNull,[objNull]]];
+        if (isNull _obj || {isNull _unit} || {!local _unit}) exitWith {};
+        private _args=_obj getVariable ["BAR_throwArgs",[]];
+        if (count _args>=7 && {(_args select 0) isEqualTo _unit}) then {
+            _obj setVariable ["BAR_throwArgs",nil];
+            _args call BAR_fnc_fired;
+        };
+    }] call CBA_fnc_addEventHandler;
+};
+
 // Reconciliation catches entities created before this script and JIP.
 [] spawn {
     while {true} do {

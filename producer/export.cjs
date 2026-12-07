@@ -35,6 +35,8 @@ function missionName(source, metadata, session, hash) {
 }
 
 async function bakeGroups(raw, staging, groups) {
+    // Create the common parent before workers race to create their own page folders on Windows.
+    fs.mkdirSync(path.join(staging,'animation'), {recursive:true});
     const cores = os.availableParallelism();
     // Each worker opens the installed native animation PBO and caches decoded clips.
     const memorySlots = Math.max(1, Math.floor((os.freemem() - 1024**3) / (768 * 1024**2)));
@@ -64,15 +66,15 @@ async function bakeGroups(raw, staging, groups) {
 function fallsFor(entries) {
     const cues = new Map();
     for (const f of readFalls(entries, unpack)) {
-        const settled = f.clips.find(([t,c]) => t <= f.start + 5000 && c.includes('uncon_anim')) ??
+        const settled = f.recovery ? f.clips[0] : f.clips.find(([t,c]) => t <= f.start + 5000 && c.includes('uncon_anim')) ??
             f.clips.find(([,c]) => c === 'unconscious' || c.includes('incapacitat'));
-        const span = f.stance === 'PRONE' ? 350 : f.stance === 'CROUCH' ? 690 : 850;
-        const hold = settled ? 0 : 360;
+        const span = f.recovery ? 650 : f.stance === 'PRONE' ? 350 : f.stance === 'CROUCH' ? 690 : 850;
+        const hold = settled || f.death ? 0 : 360;
         const end = Math.min(f.end + hold, settled ? Math.max(f.start + span, settled[0]) + 360 : Infinity);
         if (!cues.has(f.id)) cues.set(f.id, []);
-        cues.get(f.id).push([f.start, Number.isFinite(end) ? end : 2147483647, span, f.from, settled?.[1] || 'UnconsciousReviveDefault', hold]);
+        cues.get(f.id).push([f.start, Number.isFinite(end) ? end : 2147483647, span, f.from, settled?.[1] || (f.death ? 'DeadState' : 'UnconsciousReviveDefault'), hold, f.recovery ? 'recovery' : f.death ? 'death' : 'down']);
     }
-    return [...cues];
+    return [...cues].map(([id,rows])=>[id,rows.sort((a,b)=>a[0]-b[0])]);
 }
 
 function qualityWarnings(quality, messages) {
@@ -100,7 +102,7 @@ async function build(rawMission, source, destination, staging, session) {
     const raw = path.join(rawMission,'replay');
     const groups = Math.max(1,Math.ceil(report.durationMs/240000));
     await bakeGroups(raw,staging,groups);
-    const entries = filesIn(raw,'replay\\').filter(e => /^replay\\(?:chunks\\|state-blocks\\|manifest\.sqf$|state-layouts\.sqf$|mission-objects\.sqf$)/.test(e.name));
+    const entries = filesIn(raw,'replay\\').filter(e => /^replay\\(?:chunks\\|state-blocks\\|manifest\.sqf$|state-layouts\.sqf$|mission-objects\.sqf$|building-states\.sqf$)/.test(e.name));
     const generated = [];
     for (const name of ['replay\\manifest.sqf','replay\\state-layouts.sqf']) {
         const index = entries.findIndex(e => e.name === name);

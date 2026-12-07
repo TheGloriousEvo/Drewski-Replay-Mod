@@ -40,6 +40,7 @@ BAR_fnc_finishSession = {
     // Both SP mission endings and dedicated MP teardown can reach this function.
     // Emit exactly one completion marker even if both engine events fire.
     if (missionNamespace getVariable ["BAR_sessionEnded",false]) exitWith {};
+    if (!isNil "BAR_doorsEH") then {removeMissionEventHandler ["EachFrame",BAR_doorsEH];terminate BAR_doorsWorker};
     BAR_nativeFinalizing=true;
     BAR_sessionEnded = true; BAR_writerActive=false; removeMissionEventHandler ["EachFrame",BAR_writerEH]; BAR_accepting=false; publicVariable "BAR_accepting";
     BAR_ownerSenderActive=false;
@@ -61,6 +62,13 @@ BAR_fnc_finishSession = {
         };
     } forEach _pending;
     isNil {BAR_running=false; call _drain;};
+    // Pending lease retries cannot complete after the recorder has closed.
+    {
+        private _peer=_y;
+        if (count _peer>6) then {
+            {["shutdownLease",_y select 1,_peer select 4,-1,_x] call BAR_fnc_rejectedRows} forEach (_peer select 6);
+        };
+    } forEach BAR_deliveryPeers;
     private _partial=0; {_partial=_partial+count (_y select 3);} forEach BAR_statePending;
     BAR_dropped=BAR_dropped+_partial; ["shutdownPartial",_partial] call BAR_fnc_lossReason;
     {private _h=_y; private _p=BAR_deliveryPeers getOrDefault [_x,[0]];
@@ -180,4 +188,3 @@ while {BAR_running} do {
     };
     sleep ((BAR_interval - (diag_tickTime - _cycle)) max 0.01);
 };
-

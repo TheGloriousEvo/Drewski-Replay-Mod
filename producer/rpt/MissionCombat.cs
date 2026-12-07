@@ -211,7 +211,7 @@ public sealed partial class MissionExporter {
             if(tag=="x"||tag=="e")flights.Remove(key);
             if(grenades.TryGetValue(key,out g)){
                 Point(g,t,Decimetres(r,4));
-                if(tag=="x"){Emit(new object[]{"f",t,id,"blast",key,Decimetres(r,4),g.Ammo});combatEffects++;}
+                if(tag=="x" && (g.Ammo??"").IndexOf("chemlight",StringComparison.OrdinalIgnoreCase)<0){Emit(new object[]{"f",t,id,"blast",key,Decimetres(r,4),g.Ammo});combatEffects++;}
                 if(tag=="x"||tag=="e")FinishGrenade(key,t);
             }else if(tag=="x") {if(flight==null||flight.Ammo=="")unknownBlasts.Add(key); Emit(new object[]{"f",t,id,"blast",key,Decimetres(r,4),flight==null?"":flight.Ammo});combatEffects++;}
             else if(tag=="b")Contact(key,id,t,Decimetres(r,4),Int(r[8]));

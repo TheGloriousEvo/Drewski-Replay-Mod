@@ -40,3 +40,9 @@ Start with the function map to find the owner of a menu, capture field, conversi
 | `docs/` | User guide, function map, build steps and third-party notices |
 
 [Function map and build steps](docs/Maintenance.md) · [Validation guide](validation/README.md) · [Third-party notices](docs/Third-party%20notices.md)
+
+## Contributors
+
+- [@ValerieOSD](https://github.com/ValerieOSD) — Editor objects, hidden terrain, doors, ragdolls, playback performance and timeline scrubbing.
+- [@pellpk](https://github.com/pellpk) — Multiplayer recording, damaged recording recovery and ACE Advanced Throwing support.
+- **Goonsix** — Diagnosed the vehicle animation limit and provided a working solution.

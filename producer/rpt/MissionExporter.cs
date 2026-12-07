@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 namespace Bellum {
 public sealed partial class MissionExporter {
+    public bool RecoverDamagedRows;
+    readonly ReplayConverter.Damage damageRows=new ReplayConverter.Damage();
     public volatile string Stage="Preparing";
     public volatile int Percent;
     public long Records;
@@ -29,6 +31,7 @@ public sealed partial class MissionExporter {
     readonly Dictionary<string,Assembly> fragments=new Dictionary<string,Assembly>();
     readonly List<object> page=new List<object>();
     readonly List<string> warnings=new List<string>();
+    readonly List<object> buildingRows=new List<object>();
     readonly List<object> missionObjects=new List<object>();
     readonly HashSet<string> classes=new HashSet<string>();
     string temp,spool,states,world,mission;
@@ -61,7 +64,7 @@ public sealed partial class MissionExporter {
     static string Str(object o){var s=o as string;if(s==null||s.Length>65536)throw new FormatException("Expected text");return s;}
     static string Safe(string s){s=Regex.Replace(s,"[^A-Za-z0-9_]+","_");return s.Substring(0,Math.Min(60,s.Length));}
     static int Id(object o){int id=Int(o);if(id<0||id>10000000)throw new FormatException("Invalid entity ID");return id;}
-    static int Time(object o){int t=Int(o);if(t<0||t>MaxTime)throw new FormatException("Replay time outside seven-day export limit");return t;}
+    static int Time(object o){int t=Int(o);if(t<0)throw new FormatException("Negative replay time");if(t>MaxTime)throw new FormatException("Replay time outside seven-day export limit");return t;}
     public static string Sqf(object v){
         if(!(v is IEnumerable))return FormatScalar(v);
         var buffer=new StringBuilder();
@@ -204,7 +207,10 @@ public sealed partial class MissionExporter {
         if(kind==5){
             if(value.Length!=2)throw new FormatException("Invalid vehicle animation state");
             var names=Arr(value[0]);var phases=Arr(value[1]);
-            if(names.Length>96||names.Length!=phases.Length)throw new FormatException("Invalid vehicle animation count");
+            // The capture limit only applies to the base list. Doors, gear and other
+            // mechanical channels are appended. Bound the complete state by the wire limit.
+            if(a.Size>65536)throw new FormatException("Vehicle animation state exceeds 65536 characters for entity "+id+" at "+a.Time+" ms");
+            if(names.Length!=phases.Length)throw new FormatException("Vehicle animation count mismatch for entity "+id+" at "+a.Time+" ms: "+names.Length+" names, "+phases.Length+" phases");
             foreach(var name in names)if(Str(name).Length>256)throw new FormatException("Invalid animation name");
             foreach(var phase in phases)if(Math.Abs(Num(phase))>1e9)throw new FormatException("Invalid vehicle phase");
         }
@@ -250,6 +256,12 @@ public sealed partial class MissionExporter {
         }
         if(!header)throw new FormatException("AAR header missing");
         switch(tag){
+            case "buildingDef":
+                if(r.Length!=5 || !(r[2] is bool) || Arr(r[4]).Length!=3)throw new FormatException("Invalid building definition");
+                Int(r[1]);Str(r[3]);foreach(var n in Arr(r[4]))Num(n);buildingRows.Add(r);break;
+            case "buildingState":
+                if(r.Length!=5)throw new FormatException("Invalid building state");
+                Time(r[1]);Int(r[2]);Str(r[3]);Num(r[4]);if(Str(r[3])!="#damage")buildingRows.Add(r);break;
             case "missionObject":
                 if(r.Length!=8 || !(r[3] is bool))throw new FormatException("Invalid mission object");
                 Str(r[1]);Str(r[2]);
@@ -317,7 +329,15 @@ public sealed partial class MissionExporter {
             using(var file=new FileStream(input,FileMode.Open,FileAccess.Read,FileShare.Read,65536)){
                 Stream stream=file;if(input.EndsWith(".gz",StringComparison.OrdinalIgnoreCase))stream=new GZipStream(file,CompressionMode.Decompress,true);
                 using(stream)using(var reader=new StreamReader(stream,Encoding.UTF8,true,65536))foreach(string line in Lines(reader)){
-                    if(String.IsNullOrWhiteSpace(line))continue;Row(Arr(FastReplayJson.Read(line,json)));Records++;Percent=(int)Math.Min(70,70.0*file.Position/Math.Max(1,file.Length));
+                    if(String.IsNullOrWhiteSpace(line))continue;
+                    var row=Arr(FastReplayJson.Read(line,json));
+                    try {Row(row);Records++;}
+                    catch(FormatException ex){
+                        if(!RecoverDamagedRows || !new[]{"Invalid entity","Invalid player flag","Non-data state value",
+                            "Invalid killed effects flag","Negative replay time","Invalid object vector"}.Contains(ex.Message))throw;
+                        damageRows.Note(row);
+                    }
+                    Percent=(int)Math.Min(70,70.0*file.Position/Math.Max(1,file.Length));
                 }
             }
             if(!header||definitions.Count==0)throw new FormatException("Recording has no entities");
@@ -325,6 +345,7 @@ public sealed partial class MissionExporter {
             foreach(var writer in writers.Values)writer.Dispose();writers.Clear();FlushPage();
             Data(Path.Combine(temp,"replay","state-layouts.sqf"),channelLayouts.ToArray());
             Data(Path.Combine(temp,"replay","mission-objects.sqf"),missionObjects.ToArray());
+            Data(Path.Combine(temp,"replay","building-states.sqf"),buildingRows.ToArray());
             incomplete+=fragments.Count;fragments.Clear();
             if(recoveredFragmentTimes>0)warnings.Add("Recovered legacy rounded state-fragment timestamps: "+recoveredFragmentTimes+". Used exact timestamp from matching revision fragments; payload unchanged.");
             if(incomplete>0)warnings.Add("Incomplete state revisions: "+incomplete+". Affected state may be missing.");
@@ -333,6 +354,14 @@ public sealed partial class MissionExporter {
             if(quality==null)warnings.Add("Source recording has no quality summary; completeness is unknown.");
             else {
                 var q=quality as Dictionary<string,object>;
+                if(q!=null){
+                    q["exportDamage"]=damageRows;
+                    long bad=(q.ContainsKey("malformed")?Convert.ToInt64(q["malformed"]):0)+damageRows.Count;
+                    q["malformed"]=bad;
+                    q["partial"]=bad>0 || incomplete>0 || !Object.Equals(q["complete"],true) ||
+                        new[]{"sequenceGaps","sequenceConflicts","serverDropped","ownerDropped"}.Any(k=>q.ContainsKey(k)&&Num(q[k])>0);
+                    if(bad>0)warnings.Add("PARTIAL replay. Skipped "+bad+" malformed records. See decoderDamage and exportDamage in the report. Keep the original recording.");
+                }
                 if(q==null||!q.ContainsKey("complete")||!(q["complete"] is bool)||!(bool)q["complete"])warnings.Add("Source recording ended without a clean completion marker.");
                 if(q!=null)foreach(string k in new[]{"sequenceGaps","sequenceConflicts","sequencePrecisionPackets","serverDropped","ownerDropped","malformed"})if(q.ContainsKey(k)&&Num(q[k])>0)warnings.Add("Source quality "+k+": "+q[k]);
             }

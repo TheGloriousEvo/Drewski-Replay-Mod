@@ -103,6 +103,17 @@ if (isServer) then {
         while {((_seen getOrDefault [_base+1,[0]]) select 0)==1} do {_base=_base+1; _seen deleteAt _base;};
         _p set [0,_base]; _p set [2,true];
     };
+
+    // mark a packet as done with 0 rows so the ack can just skip it
+    BAR_fnc_txSkip={
+        params ["_who","_instance","_seq"];
+        if (_who<0) exitWith {}; // headless client still waiting, let it retry
+        private _p=BAR_deliveryPeers get str [_who,_instance];
+        private _seen=_p select 1;
+        _seen set [_seq,[0,0]]; // add it as pending w/ 0 rows
+        [_who,_instance,_seq] call BAR_fnc_txCommit; // marks it done, moves the base, flags the ack
+    };
+
     BAR_fnc_deliveryFlushAck={
         if (diag_tickTime>=BAR_hcNext) then {
             BAR_hcNext=diag_tickTime+1;
@@ -121,14 +132,24 @@ if (isServer) then {
             };
         } forEach BAR_deliveryPeers;
     };
+
+    BAR_fnc_rejectedRows={
+        params ["_reason","_n","_who","_id","_seq"];
+        [_reason,_n,[_who,_id,_seq]] call BAR_fnc_deliveryNote;
+        BAR_dropped=BAR_dropped+_n;
+        ["deliveryRejected",_n] call BAR_fnc_lossReason;
+    };
     BAR_fnc_receiveDelivery={
         params ["_packet","_who"];
+        // A headless client can retry before its private credential arrives.
+        // Never account for or acknowledge unauthenticated traffic as a peer.
+        if (_who<0) exitWith {["unverifiedOwner",1] call BAR_fnc_deliveryNote};
         if (!BAR_running || {!(_packet isEqualType [])} || {count _packet!=7}) exitWith {["badEnvelope",1,[_who]] call BAR_fnc_deliveryNote;};
         _packet params ["_session","_instance","_seq","_id","_epoch","_packed","_protocol"];
         if (!(_instance isEqualType "") || {count _instance>128}) exitWith {["badInstance",1,[_who]] call BAR_fnc_deliveryNote;};
-        if (_protocol==2 && {_session==BAR_sessionKey}) exitWith {BAR_deliveryOwnerHealth set [str [_who,_instance],[_who,_instance,_id,_epoch,diag_tickTime]]; ["BELLUM_OWNER78",[_who,_instance,_id,_epoch,_packed]] call BAR_fnc_deliveryLog;};
-        if (_protocol!=1 || {_session!=BAR_sessionKey}) exitWith {["wrongSession",1,[_who]] call BAR_fnc_deliveryNote;};
-        if (!(_seq isEqualType 0) || {_seq!=floor _seq} || {_seq<1} || {_seq>16000000} || {!(_id isEqualType 0)} || {!(_epoch isEqualType 0)} || {!(_packed isEqualType [])} || {count _packed<1} || {count _packed>1024}) exitWith {["badEnvelope",1,[_who]] call BAR_fnc_deliveryNote;};
+        if (_protocol isEqualTo 2 && {_session isEqualTo BAR_sessionKey}) exitWith {BAR_deliveryOwnerHealth set [str [_who,_instance],[_who,_instance,_id,_epoch,diag_tickTime]]; ["BELLUM_OWNER78",[_who,_instance,_id,_epoch,_packed]] call BAR_fnc_deliveryLog;};
+        if !(_protocol isEqualTo 1 && {_session isEqualTo BAR_sessionKey}) exitWith {["wrongSession",1,[_who]] call BAR_fnc_deliveryNote;};
+        if (!(_seq isEqualType 0) || {_seq!=floor _seq} || {_seq<1} || {_seq>16000000}) exitWith {["badEnvelope",1,[_who]] call BAR_fnc_deliveryNote;};
         private _p=BAR_deliveryPeers getOrDefault [str [_who,_instance],[0,createHashMap,false,0,_who,_instance]];
         BAR_deliveryPeers set [str [_who,_instance],_p];
         if (_seq<=(_p select 0)) exitWith {_p set [2,true]; ["duplicateCommitted",1,[_who,_seq]] call BAR_fnc_deliveryNote;};
@@ -136,58 +157,86 @@ if (isServer) then {
         private _prior=_seen getOrDefault [_seq,[]];
         if (count _prior>0) exitWith {_p set [2,true]; ["duplicatePendingOrDone",1,[_who,_seq]] call BAR_fnc_deliveryNote;};
         if (_seq>(_p select 0)+BAR_txWindow) exitWith {["windowDeferred",1,[_who,_seq,_p select 0]] call BAR_fnc_deliveryNote;};
+        if (count _p<7) then {_p pushBack createHashMap};
+        private _waiting=_p select 6;
+        if (!(_id isEqualType 0) || {!(_epoch isEqualType 0)} || {!(_packed isEqualType [])} || {count _packed<1} || {count _packed>1024} || {_epoch==-2}) exitWith {
+            private _n=if (_packed isEqualType []) then {1 max (count _packed)} else {1};
+            [if (_epoch isEqualTo -2) then {"leaseTimeout"} else {"badEnvelope"},_n,_who,_id,_seq] call BAR_fnc_rejectedRows;
+            _waiting deleteAt _seq;
+            [_who,_instance,_seq] call BAR_fnc_txSkip;
+        };
         private _lease=BAR_deliveryLeases getOrDefault [str [_id,_epoch],[]];
-        if (count _lease==0 || {(_lease select 0)!=_who}) exitWith {["unauthorizedLease",count _packed,[_who,_id,_epoch,_seq]] call BAR_fnc_deliveryNote;};
+        if (count _lease==0 || {(_lease select 0)!=_who}) exitWith {
+            private _entry=_waiting getOrDefault [_seq,[diag_tickTime,count _packed]];
+            if (diag_tickTime-(_entry select 0)<12) then {
+                _waiting set [_seq,_entry];
+                ["leaseDeferred",count _packed,[_who,_id,_epoch,_seq]] call BAR_fnc_deliveryNote;
+            } else {
+                ["unauthorizedLease",count _packed,_who,_id,_seq] call BAR_fnc_rejectedRows;
+                _waiting deleteAt _seq;
+                [_who,_instance,_seq] call BAR_fnc_txSkip;
+            };
+        };
+        _waiting deleteAt _seq;
+        private _lost=0; private _bad=""; private _hasState=false; private _future=false;
         private _rows=[]; private _reason=""; private _now=call BAR_fnc_ms; private _ageMin=1e12; private _ageMax=-1e12; private _chars=0;
         {
-            if (_reason=="") then {
-                if (!(_x isEqualType []) || {count _x<3}) then {_reason="invalidRow";} else {
-                    private _r=+_x; private _tag=_r select 0;
-                    if ((_r select 2)!=_id) then {_reason="entityMismatch";} else {
-                        private _t=_r select 1;
-                        if (!(_t isEqualType 0) || {!finite _t} || {_t<0} || {_t!=floor _t}) then {_reason="invalidTime";} else {
-                            private _age=_now-_t; _ageMin=_ageMin min _age; _ageMax=_ageMax max _age;
-                            // Historical packets are accepted. Clock-ahead packets wait, never silently expire.
-                            if (_age< -120000) then {_reason="futureDeferred";};
-                            if ((_lease select 2)>=0 && {_t>(_lease select 2)+30000}) then {_reason="outsideOwnershipEpoch";};
-                            if (_tag=="rs") then {
-                                if (count _r!=9 || {!((_r select 8) isEqualType "")} || {count (_r select 8)>256}) then {_reason="invalidState";} else {
-                                    _r set [8,toArray (_r select 8)]; _chars=_chars+count (_r select 8);
-                                    if (((_r select [1,7]) findIf {!(_x isEqualType 0) || {!finite _x} || {_x!=round _x} || {_x<0} || {_x>1e9}})>=0) then {_reason="invalidStateNumbers";} else {
-                                    if ((_r select 3)!=_who || {!((_r select 5) in [0,1,2,5])} || {(_r select 6)<0} || {(_r select 7)<1} || {(_r select 7)>1024} || {(_r select 6)>=(_r select 7)}) then {_reason="invalidState";};
-                                    };
-                                };
-                            } else {
-                                private _valid=switch _tag do {
-                                    case "rm": {count _r in [18,21,26,29,31]};
-                                    case "v": {count _r==6}; case "s": {[_r] call BAR_fnc_validShot}; case "q": {count _r in [6,8]};
-                                    case "b": {count _r in [8,9]}; case "x": {count _r==9}; case "e": {count _r==9}; case "loss": {count _r==4};
-                                    case "gt": {count _r==7 && {(_r select 6) isEqualType []} && {count (_r select 6)<=128}};
-                                    default {false};
-                                };
-                                if (!_valid) then {_reason="invalidRow";} else {
-                                    private _numeric=if (_tag=="gt") then {_r select [1,5]} else {_r select [1]};
-                                    if ((_numeric findIf {!(_x isEqualType 0) || {!finite _x} || {abs _x>1e9} || {_x!=round _x}})>=0) then {_reason="invalidNumbers";};
+            _reason="";
+            if (!(_x isEqualType []) || {count _x<3}) then {_reason="invalidRow";} else {
+                private _r=+_x; private _tag=_r select 0; if (_tag isEqualTo "rs") then {_hasState=true};
+                if !((_r select 2) isEqualTo _id && {_tag isEqualType ""}) then {_reason="entityMismatch";} else {
+                    private _t=_r select 1;
+                    if (!(_t isEqualType 0) || {!finite _t} || {_t<0} || {_t!=floor _t}) then {_reason="invalidTime";} else {
+                        private _age=_now-_t; _ageMin=_ageMin min _age; _ageMax=_ageMax max _age;
+                        // Historical packets are accepted. Clock-ahead packets wait, never silently expire.
+                        if (_age< -120000) then {_reason="futureDeferred";};
+                        if ((_lease select 2)>=0 && {_t>(_lease select 2)+30000}) then {_reason="outsideOwnershipEpoch";};
+                        if (_tag=="rs") then {
+                            if (count _r!=9 || {!((_r select 8) isEqualType "")} || {count (_r select 8)>256}) then {_reason="invalidState";} else {
+                                _r set [8,toArray (_r select 8)]; _chars=_chars+count (_r select 8);
+                                if (((_r select [1,7]) findIf {!(_x isEqualType 0) || {!finite _x} || {_x!=round _x} || {_x<0} || {_x>1e9}})>=0) then {_reason="invalidStateNumbers";} else {
+                                if ((_r select 3)!=_who || {!((_r select 5) in [0,1,2,5])} || {(_r select 6)<0} || {(_r select 7)<1} || {(_r select 7)>1024} || {(_r select 6)>=(_r select 7)}) then {_reason="invalidState";};
                                 };
                             };
-                            _rows pushBack _r;
+                        } else {
+                            private _valid=switch _tag do {
+                                case "rm": {count _r in [18,21,26,29,31]};
+                                case "v": {count _r==6}; case "s": {[_r] call BAR_fnc_validShot}; case "q": {count _r in [6,8]};
+                                case "b": {count _r in [8,9]}; case "x": {count _r==9}; case "e": {count _r==9}; case "loss": {count _r==4};
+                                case "gt": {count _r==7 && {(_r select 6) isEqualType []} && {count (_r select 6)<=128}};
+                                default {false};
+                            };
+                            if (!_valid) then {_reason="invalidRow";} else {
+                                private _numeric=if (_tag=="gt") then {_r select [1,5]} else {_r select [1]};
+                                if ((_numeric findIf {!(_x isEqualType 0) || {!finite _x} || {abs _x>1e9} || {_x!=round _x}})>=0) then {_reason="invalidNumbers";};
+                            };
                         };
+                        if (_reason=="") then {_rows pushBack _r};
                     };
                 };
             };
+            if (_reason!="") then {_lost=_lost+1; _bad=_reason; if (_reason=="futureDeferred") then {_future=true}};
         } forEach _packed;
-        if (_reason=="" && {((_rows select 0) select 0)=="rs"}) then {
+        if (_future) exitWith {["futureDeferred",count _packed,[_who,_id,_seq]] call BAR_fnc_deliveryNote};
+        _reason=if (count _rows==0 || {_hasState && {_lost>0}}) then {_bad} else {""};
+        if (_hasState && {_reason==""} && {((_rows select 0) select 0)!="rs"}) then {_reason="mixedRevision"};
+        if (_hasState && {_reason==""}) then {
             private _first=_rows select 0;
             if (count _rows!=(_first select 7)) then {_reason="incompleteBundle";};
             {if (count _x!=9 || {!((_x select [0,6]) isEqualTo (_first select [0,6]))} || {(_x select 6)!=_forEachIndex} || {(_x select 7)!=count _rows}) then {_reason="mixedRevision";};} forEach _rows;
         };
         if (_chars>65536) then {_reason="stateSize";};
-        if (_reason!="") exitWith {[_reason,count _packed,[_who,_id,_seq,_ageMin,_ageMax]] call BAR_fnc_deliveryNote;};
+        if (_reason!="") exitWith {
+            [_reason,count _packed,_who,_id,_seq] call BAR_fnc_rejectedRows;
+            [_who,_instance,_seq] call BAR_fnc_txSkip;
+        };
+
         if (_ageMax>10000 || {_ageMin< -1000}) then {["delayedOrClockOffsetAccepted",count _rows,[_who,_id,_seq,_ageMin,_ageMax]] call BAR_fnc_deliveryNote;};
         private _write=[];
         {if ((_x select 0)=="loss") then {_write pushBack ["ownerLoss",_x select 1,_who,_x select 3];} else {_write pushBack _x;};} forEach _rows;
         // Admission is atomic; pressure asks sender to retry rather than counting a dropped record.
         if (count BAR_queue+count _write+1>BAR_queueLimit) exitWith {["serverBackpressure",count _rows,[_who,_seq,count BAR_queue]] call BAR_fnc_deliveryNote;};
+        if (_lost>0) then {[_bad,_lost,_who,_id,_seq] call BAR_fnc_rejectedRows};
         _write pushBack ["deliveryCommit",_who,_instance,_seq]; BAR_queue append _write;
         _seen set [_seq,[0,count _rows]]; ["admittedRows",count _rows,[_who,_id,_seq,_ageMin,_ageMax]] call BAR_fnc_deliveryNote;
     };
@@ -202,11 +251,14 @@ if (isServer) then {
         {
             if ((diag_tickTime-_start)*1000>2 || {_sent>=16}) exitWith {};
             _x params ["_seq","_id","_epoch","_rows","_n","_last","_tries"];
-            if (_epoch<0) then {
+            if (_epoch==-1) then {
                 private _lease=(_x select 8) getVariable ["BAR_deliveryLease",[]];
                 if (count _lease==3 && {(_lease select 0)==_id} && {(_lease select 2)==clientOwner}) then {_epoch=_lease select 1; _x set [2,_epoch];};
             };
-            if (_epoch>=0 && {_seq<=BAR_txBase+BAR_txWindow} && {diag_tickTime-_last>=(1+(_tries min 3))}) then {
+            if (_epoch==-1 && {diag_tickTime-(_x select 7)>30}) then {
+                _epoch=-2; _x set [2,_epoch]; ["leaseTimeout",_n,[_seq,_tries]] call BAR_fnc_deliveryNote;
+            };
+            if ((_epoch>=0 || {_epoch==-2}) && {_seq<=BAR_txBase+BAR_txWindow} && {diag_tickTime-_last>=(1+(_tries min 3))}) then {
                 if (_tries>0) then {["retransmittedRows",_n,[_seq,_tries]] call BAR_fnc_deliveryNote;};
                 [objNull,[],[BAR_sessionKey,BAR_txInstance,_seq,_id,_epoch,_rows,1]] call BAR_fnc_sendDelivery;
                 _x set [5,diag_tickTime]; _x set [6,_tries+1]; _sent=_sent+1;
